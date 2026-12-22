@@ -117,7 +117,7 @@ function render(){
   else add($('detail'),'p','This entry is unavailable.')
  }else if(t){
   const el=$('detail');add(el,'b','#'+sel+' · '+title(t))
-  add(el,'p',t.text||t.color+' creation')
+  add(el,'p',t.text||t.color+' creation').dir='auto'
   showParent(el,t,idx,'Source')
   branchLink(el,t,'Show branch')
   add(el,'button','Save branch',()=>{
@@ -138,7 +138,7 @@ function render(){
   const a=add(feed,'article');if(e.id===sel)a.className='chosen'
   add(a,'small','#'+e.id+' · '+title(e)+' · '+new Date(e.at).toLocaleString())
   if(e.pixels){let pic=add(a,'canvas');pic.width=pic.height=80;pic.setAttribute('aria-label','Tile '+tile(e)+', version '+e.id+', '+e.color+' palette');icon(pic.getContext('2d'),e,0,0,10)}
-  add(a,'p',e.text);add(a,'button','View #'+e.id,()=>choose(e.id));branchLink(a,e,'Follow branch')
+  add(a,'p',e.text).dir='auto';add(a,'button','View #'+e.id,()=>choose(e.id));branchLink(a,e,'Follow branch')
   collect(a,e)
   showParent(a,e,idx,'From')
   markControls(a,'entry-'+e.id)

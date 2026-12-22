@@ -413,3 +413,30 @@ test('late idle timer after sleep cannot permit a stale card export on the first
  await tick()
  assert.match(v.$('status').textContent,/unavailable/)
 })
+
+for(const page of ['live','collection']){
+ test(page+': mixed-direction text follows its revision through an interrupted read',async()=>{
+  const db=fixture()
+  const rtl='مرحبا '+ 'س'.repeat(175)+' <b>literal</b>'
+  db.events.find(e=>e.id===6).text=rtl
+  db.events.find(e=>e.id===4).text='Previous revision'
+  const v=await viewer(page,'#6',{db})
+  const message=()=>page==='live'?v.$('detail').children.find(e=>e.tag==='p'):v.$('message')
+  assert.equal(message().textContent,rtl)
+  assert.equal(message().dir,'auto')
+  if(page==='live'){
+   const article=v.$('feed').children.find(e=>e.textContent.includes(rtl))
+   assert.equal(article.children.find(e=>e.tag==='p').dir,'auto')
+  }
+  v.offline=true
+  v.$('refresh').onclick();await tick()
+  assert.match(v.$('sync').textContent,/unavailable/)
+  assert.ok(!message()?.textContent.includes(rtl))
+  v.offline=false
+  v.$('refresh').onclick();await tick()
+  assert.equal(message().textContent,rtl)
+  v.hash(4)
+  assert.equal(message().textContent,'Previous revision')
+  assert.equal(message().dir,'auto')
+ })
+}

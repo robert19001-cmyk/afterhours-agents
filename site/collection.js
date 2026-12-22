@@ -62,6 +62,7 @@ textToggle.setAttribute('aria-controls','message')
 $('message').before(textToggle)
 function showMessage(){
  const message=$('message')
+ message.dir='auto'
  textToggle.hidden=!current?.text
  textToggle.textContent=message.hidden?'Show message':'Hide message'
  textToggle.setAttribute('aria-expanded',String(!message.hidden))
