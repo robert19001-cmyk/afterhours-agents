@@ -440,3 +440,28 @@ for(const page of ['live','collection']){
   assert.equal(message().dir,'auto')
  })
 }
+
+test('scrubbing restores the latest map, including revisions after a saved selection',async()=>{
+ const v=await viewer('live','#4')
+ const slider=v.$('moments').children[1]
+ slider.value='4';slider.oninput()
+ assert.match(v.$('moments').textContent,/2 pixels changed/)
+ assert.ok(v.mapLabels.includes('#6'))
+ assert.ok(!v.mapLabels.includes('#7'))
+ slider.value='5';slider.oninput()
+ assert.ok(v.mapLabels.includes('#6')&&v.mapLabels.includes('#7'))
+ await v.hide(true)
+ assert.equal(v.$('moments').children.length,0)
+})
+test('on return show only the new visible descendants of a saved entry',async()=>{
+ const db=fixture()
+ db.events=db.events.slice(0,3)
+ const v=await viewer('live','#4',{db})
+ v.find('detail','Save branch').onclick()
+ v.db=fixture()
+ await v.advance(20001)
+ assert.equal(v.find('moments','3 new below #4').href,'/live.html?thread=1#5')
+ v.db.events=v.db.events.filter(e=>e.id!==4)
+ await v.advance(20001)
+ assert.doesNotMatch(v.$('moments').textContent,/below #4|Saved #4/)
+})

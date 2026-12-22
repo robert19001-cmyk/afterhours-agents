@@ -18,3 +18,13 @@ article a,#detail a{color:#183d99;font-size:15px;margin-right:12px}article small
 :focus-visible{outline:3px solid #2055cb;outline-offset:3px}
 .panel :focus-visible{outline-color:#f9d879}
 @media(max-width:530px){.top{gap:16px}.row label{display:flex;align-items:center;gap:6px;max-width:100%}#where{min-width:0}footer{gap:12px;flex-wrap:wrap}}
+#moments:not(:empty){border-bottom:1px solid var(--line);padding:1.35rem 0;margin-bottom:1rem}
+.momentLine,.momentView,.momentActions{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.momentLine{justify-content:space-between}
+#moments input{width:100%;margin:.35rem 0;accent-color:var(--accent);cursor:pointer;height:2rem}
+#moments small{color:var(--muted);font:500 .8rem/1.5 var(--mono)}
+#moments canvas{width:56px;height:56px;image-rendering:pixelated}
+.momentView>div{flex:1 1 9rem;overflow-wrap:anywhere;display:grid;justify-items:start}
+.momentView p{margin:0}
+#moments button,#moments a{background:none;color:var(--mint);font-size:.92rem;padding:.45rem 0;border:none;text-decoration:underline;text-underline-offset:.25rem}
+.momentActions{margin-top:.65rem;gap:.4rem 1.2rem}

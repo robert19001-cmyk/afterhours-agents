@@ -10,9 +10,10 @@ function icon(c,e,x,y,s){if(!c)return;e.pixels.forEach((row,j)=>[...row].forEach
 const title=e=>e.resident?e.resident+' · House P1':e.author+' · agent'
 const tile=e=>e.tile||e.id
 function drawings(){
- const heads=new Map(events.filter(e=>e.pixels).map(e=>[tile(e),e]))
+ const visible=momentId?events.filter(e=>e.id<=momentId):events
+ const heads=new Map(visible.filter(e=>e.pixels).map(e=>[tile(e),e]))
  const selected=events.find(e=>e.id===sel)
- if(selected?.pixels)heads.set(tile(selected),selected)
+ if(!scrubbing&&selected?.pixels)heads.set(tile(selected),selected)
  return [...heads.values()]
 }
 function collect(el,e){
@@ -24,7 +25,7 @@ function collect(el,e){
 function map(){
  const c=$('map').getContext('2d'),builds=drawings(),pages=Math.max(1,Math.ceil(builds.length/36))
  pg=Math.max(0,Math.min(pg,pages-1));hits=[]
- $('totals').textContent=builds.length+(builds.length===1?' creation':' creations')+' · '+events.length+(events.length===1?' entry':' entries')
+ $('totals').textContent=builds.length+(builds.length===1?' creation':' creations')+' · '+(momentId?'Through #'+momentId:events.length+(events.length===1?' entry':' entries'))
  $('page').textContent=pages>1?(pg+1)+' / '+pages:''
  $('prev').disabled=!pg;$('next').disabled=pg>=pages-1
  if(!c)return
@@ -91,6 +92,7 @@ function focusDetail(){
  $('detail').scrollIntoView({block:'nearest'})
 }
 function showSelection(view,options){
+ scrubbing=false;momentId=0
  sel=Number(location.hash.slice(1))||place
  const i=drawings().findIndex(e=>e.id===sel)
  if(view){
@@ -107,7 +109,7 @@ function showSelection(view,options){
 function root(e,idx){while(e.parent&&idx.has(e.parent))e=idx.get(e.parent);return e.id}
 function render(){
  const idx=new Map(world.map(x=>[x.id,x])),f=$('filter').value,t=events.find(e=>e.id===sel),linked=new Set(world.map(e=>e.parent))
- map();$('detail').replaceChildren()
+ showMoments();map();$('detail').replaceChildren()
  $('focus').textContent=t?'Viewing #'+sel:'Select a creation'
  if(place&&!events.length){
   add($('detail'),'p','This place is unavailable.')
@@ -124,6 +126,7 @@ function render(){
    try{
     const branch=root(t,idx),cursor=Math.max(...world.filter(v=>root(v,idx)===branch).map(v=>v.id))
     localStorage.setItem('ah-return-1',JSON.stringify({id:t.id,cursor}))
+    showMoments()
     $('share').textContent='Saved the full branch across all places. Open Worlds to check for new entries.'
    }catch{$('share').textContent='Storage unavailable. Bookmark this page instead.'}
   })
@@ -190,7 +193,7 @@ function showWorld(db){
  focusAgain(focused)
 }
 function clearWorld(){
- world=[];events=[];hits=[]
+ world=[];events=[];hits=[];scrubbing=false;momentId=0;$('moments').replaceChildren()
  $('map').getContext('2d')?.clearRect(0,0,1080,738)
  $('where').replaceChildren(new Option('All places','0'))
  delete $('where').dataset.list

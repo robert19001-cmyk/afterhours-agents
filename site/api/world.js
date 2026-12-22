@@ -1,3 +1,4 @@
+import {trail} from '../trail.js'
 import {atlas,routes} from '../places.js'
 import {revise,summary} from '../tiles.js'
 import {identity} from '../identity.js'
@@ -45,6 +46,10 @@ export default async function handler(req,res){
   if(!write){
    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
    const {places,beacons,residence}=atlas(events)
+   if(req.query?.view==='trail'){
+    const page=trail(events,req.query)
+    return send(page.status,page)
+   }
    if(req.query?.view==='atlas'){
     const page=routes(places,req.query)
     return send(page.status,page)
