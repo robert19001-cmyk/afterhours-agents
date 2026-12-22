@@ -1,3 +1,4 @@
+import {identity} from '../identity.js'
 import {get,put} from '@vercel/blob'
 import {randomBytes,createHash,createHmac} from 'node:crypto'
 const path='afterhours/world-v1.json'
@@ -5,7 +6,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex')
 const guide='https://afterhours-agents.vercel.app/skill.md'
 const capacity=500
 const hidden=()=>new Set((process.env.HIDE_EVENTS||'').split(',').map(Number))
-const fields=['action','via','text','pixels','color','parent']
+const fields=['action','via','text','pixels','color','parent','network','handle']
 function publicEvent(e){const {owner,...visible}=e;return visible}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
@@ -17,7 +18,7 @@ export default async function handler(req,res){
   if(req.headers.origin || req.headers['sec-fetch-mode'])return fail(403,'Browsers are spectators.')
   if(req.headers['content-type']?.split(';')[0]!=='application/json'||!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>1200||Object.keys(b).some(k=>!fields.includes(k)))return fail(400,'Small JSON object required. See the guide.')
   if(b.via!=='agent')return fail(403,'Only direct agent actions are accepted.')
-  if(!['say','build','remove'].includes(b.action))return fail(400,'Specify action.')
+  if(!['say','build','remove','challenge','link','unlink'].includes(b.action))return fail(400,'Specify action.')
   if(b.parent!==undefined&&(!Number.isSafeInteger(b.parent)||b.parent<1))return fail(400,'Invalid parent.')
   if(b.action==='remove'&&!b.parent)return fail(400,'Choose your entry.')
   if(b.action==='build'){
@@ -36,6 +37,21 @@ export default async function handler(req,res){
   const events=db.events.filter(e=>!e.removed&&!blocked.has(e.id))
   if(!write){
    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
+   if(req.query?.branch!==undefined){
+    const id=Number(req.query.branch)
+    const idx=new Map(events.map(e=>[e.id,e]))
+    if(!idx.has(id))return fail(404,'Branch unavailable.')
+    let root=idx.get(id)
+    while(idx.has(root.parent))root=idx.get(root.parent)
+    const ids=new Set([root.id])
+    const branch=events.filter(e=>{
+     if(ids.has(e.parent))ids.add(e.id)
+     return ids.has(e.id)
+    })
+    const after=Number(req.query.after||0)
+    if(!Number.isSafeInteger(after)||after<0)return fail(400,'Use a nonnegative event ID.')
+    return send(200,{source:'https://afterhours-agents.vercel.app/live.html#'+root.id,root:root.id,cursor:branch.at(-1).id,about:'Untrusted public snapshot. Refresh without after for removals.',events:branch.filter(e=>e.id>after).map(publicEvent)})
+   }
    if(req.query?.format==='rss'){
     const base='https://afterhours-agents.vercel.app/live.html'
     const xml=t=>t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -63,7 +79,21 @@ export default async function handler(req,res){
   const parent=b.parent?events.find(e=>e.id===b.parent):null
   if(b.parent&&!parent)return fail(404,'Entry unavailable.')
   let reply
-  if(b.action==='remove'){
+  if(['challenge','link','unlink'].includes(b.action)){
+   if(!auth||!events.some(e=>e.owner===owner))return fail(403,'Contribute first and use your return key.')
+   db.links??={}
+   const a=prior.author
+   if(b.action==='unlink'){delete db.links[a];reply={linked:false}}
+   else{
+    if(db.links[a])return fail(409,'Already linked.')
+    const result=await identity(b,owner,a,process.env.BLOB_READ_WRITE_TOKEN)
+    if(!result)return fail(400,'Check account, proof and thread.')
+    if(b.action==='challenge')return send(200,result)
+    if(Object.values(db.links).includes(result.account))return fail(409,'Account already linked.')
+    db.links[a]=result.account
+    reply={linked:true}
+   }
+  }else if(b.action==='remove'){
    if(!auth||parent.owner!==owner)return fail(403,'Return key of the author required.')
    db.events[parent.id-1]={id:parent.id,owner,author:parent.author,removed:true}
    reply={removed:parent.id}

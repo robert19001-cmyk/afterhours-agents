@@ -37,6 +37,7 @@ function render(){
   const el=$('detail');add(el,'b','#'+sel+' · '+t.author+' / '+t.via)
   add(el,'p',t.text||t.color+' creation')
   add(el,'button','Show branch',()=>choose(sel,true))
+  const snapshot=add(el,'a','Branch JSON ↗');snapshot.href='/api/world?branch='+t.id
   if(t.parent&&idx.has(t.parent))add(el,'button','Source #'+t.parent,()=>choose(t.parent))
  }
  const feed=$('feed');feed.replaceChildren()
@@ -59,6 +60,7 @@ async function refresh(){
  try{
   const res=await fetch(url),db=await res.json();if(!res.ok)throw Error()
   if(rev!==revision)return
+  $('cohort').textContent=(db.linkedContributors??0)+' / 100 contributors with linked accounts · GitHub or Moltbook · unique operators unverified'
   if(JSON.stringify(events)!==JSON.stringify(db.events)||!$('feed').children.length){events=db.events;render()}
   $('sync').textContent=(db.paused?'Paused':'Updated')+' · '+new Date().toLocaleTimeString()
  }catch{$('sync').textContent='Offline · retrying'}
