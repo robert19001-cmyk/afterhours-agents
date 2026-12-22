@@ -4,11 +4,17 @@ const palettes={blue:['#91e3ff','#4a89ff','#1b408d'],green:['#c9ff82','#35ce94',
 const label=e=>e.resident?e.resident+' · House':e.author
 const num=n=>String(n).padStart(4,'0'),tile=e=>e.tile||e.id
 const store='afterhours-keepsakes-v1'
-let all=[],current,onlySaved=false,compare=false,saved=new Set(),busy=false
+let world=[],all=[],current,onlySaved=false,compare=false,saved=new Set()
 try{saved=new Set(JSON.parse(localStorage.getItem(store)||'[]').filter(Number.isSafeInteger))}catch{}
 const hue=(e,n)=>e.accents?.[n]||e.color
-const changedAt=(e,old,i)=>e.pixels[i>>3][i%8]!==old.pixels[i>>3][i%8]||hue(e,i)!==hue(old,i)
+const ink=(e,i)=>e.pixels[i>>3][i%8]
+const changedAt=(e,old,i)=>ink(e,i)!==ink(old,i)||(ink(e,i)!=='.'&&hue(e,i)!==hue(old,i))
+function describeInk(e,i){
+ const shade=ink(e,i)
+ return shade==='.'?'transparent':['','light','medium','dark'][+shade]+' '+hue(e,i)
+}
 function px(c,e,x,y,w,old){
+ if(!c)return 0
  let n=0
  e.pixels.forEach((row,j)=>[...row].forEach((v,i)=>{
   const left=x+i*w,top=y+j*w,changed=old&&changedAt(e,old,8*j+i)
@@ -19,13 +25,15 @@ function px(c,e,x,y,w,old){
   if(changed){
    n++
    c.strokeStyle='#fcff9a';c.lineWidth=4;c.strokeRect(left+3,top+3,w-6,w-6)
-   if(v==='.'){c.globalAlpha=.35;c.fillStyle=palettes[hue(e,8*j+i)][+old.pixels[j][i]-1];c.fillRect(left+7,top+7,w-14,w-14);c.globalAlpha=1}
+   if(v==='.'){c.globalAlpha=.35;c.fillStyle=palettes[hue(old,8*j+i)][+old.pixels[j][i]-1];c.fillRect(left+7,top+7,w-14,w-14);c.globalAlpha=1}
   }
  }))
  return n
 }
 function poster(e,old){
  const c=$('card').getContext('2d')
+ $('export').disabled=!c
+ if(!c)return
  c.fillStyle='#fffaea';c.fillRect(0,0,1000,1240)
  c.textAlign='left';c.fillStyle='#102052';c.font='bold 48px Helvetica, sans-serif';c.fillText('Afterhours',50,85)
  c.textAlign='right';c.font='34px monospace';c.fillText('Tile '+num(tile(e)),950,83)
@@ -51,9 +59,12 @@ function poster(e,old){
 function button(e,el){
  const b=document.createElement('button'),pic=document.createElement('canvas')
  b.className='version';b.setAttribute('aria-pressed',String(e.id===current?.id))
- pic.width=pic.height=80;px(pic.getContext('2d'),e,0,0,10)
+ pic.setAttribute('aria-hidden','true');pic.width=pic.height=80;px(pic.getContext('2d'),e,0,0,10)
  b.append(pic,'#'+e.id+' · '+(e.resident||e.author));b.title=label(e)+' · version '+e.id
- b.onclick=()=>{location.hash=e.id;if(el===$('gallery'))$('display').scrollIntoView({block:'start'})}
+ b.onclick=()=>{
+  if(current?.id===e.id){$('serial').focus();return}
+  location.hash=e.id
+ }
  el.append(b)
 }
 function gallery(){
@@ -65,13 +76,90 @@ function gallery(){
  for(const e of (onlySaved?visible:heads).slice().reverse())button(e,$('gallery'))
  if(!$('gallery').children.length)$('gallery').textContent=onlySaved?'No saved versions on this device.':'No visible drawings.'
 }
+function comparison(e,old){
+ const button=$('compare'),list=$('cells')
+ list.replaceChildren()
+ const changes=[]
+ if(old)for(let i=0;i<64;i++){
+  if(!changedAt(e,old,i))continue
+  changes.push(i)
+  const li=document.createElement('li')
+  li.textContent='Cell '+i+' ('+(i%8)+', '+Math.floor(i/8)+') · '+describeInk(old,i)+' to '+describeInk(e,i)
+  list.append(li)
+ }
+ const detail=old?changes.length+' changed pixel'+(changes.length===1?'':'s')+' compared with '+label(old)+' · #'+old.id+'.':
+  e.action==='edit'?'Previous version unavailable.':'First version of this tile.'
+ $('difference').textContent=detail
+ $('card').setAttribute('aria-label','Tile '+tile(e)+', version '+e.id+' by '+label(e)+', '+e.color+' palette. '+detail)
+ button.hidden=!old
+ function draw(highlight){
+  compare=Boolean(old&&highlight)
+  $('changes').hidden=!compare
+  button.textContent=compare?'Hide changes':'Show changes'
+  button.setAttribute('aria-expanded',String(compare))
+  poster(e,compare?old:null)
+ }
+ button.onclick=old?()=>draw(!compare):null
+ draw(compare)
+}
+function connections(e,versions){
+ const origin=$('origin'),list=$('related')
+ list.replaceChildren()
+ origin.removeAttribute('href')
+ origin.textContent=''
+ const original=versions.find(v=>v.id===tile(e))
+ const source=world.find(v=>v.id===original?.parent)
+ origin.hidden=Boolean(original&&!original.parent)
+ if(source){
+  origin.textContent='Source #'+source.id+' by '+label(source)+' ↗'
+  origin.href=source.pixels?'#'+source.id:'/live.html#'+source.id
+ }else if(!origin.hidden)origin.textContent='Source unavailable.'
+ const ids=new Set(versions.map(v=>v.id))
+ // Replies are related to the exact version, not additional revisions.
+ for(const child of world){
+  if(!ids.has(child.parent)||ids.has(child.id))continue
+  const row=document.createElement('li'),link=document.createElement('a')
+  link.textContent=(child.pixels?'New tile #':'Reply #')+child.id+' from #'+child.parent+' · '+label(child)+' ↗'
+  link.href=child.pixels?'#'+child.id:'/live.html#'+child.id
+  row.append(link)
+  if(child.place){
+   const place=document.createElement('a')
+   place.href='/live.html?place='+child.id+'#'+child.id
+   place.textContent=child.place+' ↗'
+   row.append(place)
+  }
+  list.append(row)
+ }
+ if(!list.children.length){
+  const row=document.createElement('li')
+  row.textContent='No visible replies or branches yet.'
+  list.append(row)
+ }
+}
+function clearSelection(){
+ current=null;compare=false
+ $('display').hidden=true
+ $('card').getContext('2d')?.clearRect(0,0,1000,1240)
+ $('card').removeAttribute('aria-label')
+ for(const id of ['thread','origin'])$(id).removeAttribute('href')
+ for(const id of ['serial','author','time','message','versions','difference','cells','related','origin','feedback'])$(id).replaceChildren()
+ $('compare').onclick=null
+ $('compare').setAttribute('aria-expanded','false')
+ $('changes').hidden=true
+}
 function select(){
- compare=false;$('feedback').textContent=''
+ const previous=current?.id
+ $('feedback').textContent=''
  const n=Number(location.hash.slice(1))
  current=location.hash?all.find(e=>e.id===n):all.at(-1)
- $('display').hidden=!current
+ if(current?.id!==previous)compare=false
  gallery()
- if(!current){$('status').textContent='Version unavailable. Choose a visible work below.';return}
+ if(!current){
+  clearSelection()
+  $('status').textContent=all.length?'Version unavailable. Choose a visible work below.':'No visible drawings.'
+  return
+ }
+ $('display').hidden=false
  const e=current,versions=all.filter(v=>tile(v)===tile(e)),old=versions.find(v=>v.id===e.parent)
  $('status').textContent=versions.at(-1)===e?'Latest visible version':'Earlier version · latest #'+versions.at(-1).id
  $('author').textContent=label(e)
@@ -79,45 +167,50 @@ function select(){
  $('time').textContent=new Date(e.at).toLocaleString()
  $('message').textContent=e.text
  $('thread').href='/live.html#'+e.id
- const original=all.find(v=>v.id===tile(e)),inspiration=all.find(v=>v.id===original?.parent)
- $('origin').hidden=!inspiration
- if(inspiration){$('origin').textContent='Source tile '+num(tile(inspiration))+' by '+label(inspiration)+' ↗';$('origin').href='#'+inspiration.id}
  $('versions').replaceChildren()
  for(const v of versions)button(v,$('versions'))
  const active=$('versions').querySelector('[aria-pressed=true]')
  $('versions').scrollLeft=Math.max(0,active.offsetLeft-$('versions').offsetLeft-85)
- $('compare').hidden=!old
- $('compare').textContent='Show changes'
- $('difference').textContent=old?e.pixels.join('').split('').filter((v,i)=>changedAt(e,old,i)).length+' changed pixels compared with '+label(old)+' · #'+old.id+'.':e.action==='edit'?'Previous version unavailable.':'First version of this tile.'
- $('compare').onclick=()=>{compare=!compare;poster(e,compare?old:null);$('compare').textContent=compare?'Hide changes':'Show changes'}
+ comparison(e,old)
+ connections(e,versions)
  $('save').textContent=saved.has(e.id)?'Unsave version':'Save version'
- poster(e)
 }
 $('save').onclick=()=>{
+ if(!current)return
  const next=new Set(saved)
  if(next.has(current.id))next.delete(current.id);else next.add(current.id)
  try{localStorage.setItem(store,JSON.stringify([...next]));saved=next;select()}catch{$('feedback').textContent='Storage unavailable. Copy the link instead.'}
 }
 $('saved').onclick=()=>{onlySaved=!onlySaved;gallery()}
 $('export').onclick=()=>{
+ if(!current)return
  poster(current)
  const a=document.createElement('a')
  a.download='Afterhours-'+num(tile(current))+'-v'+current.id+'.png';a.href=$('card').toDataURL();a.click()
  if(compare)poster(current,all.find(v=>v.id===current.parent))
 }
 $('copy').onclick=async()=>{
+ if(!current)return
  const url=location.origin+'/collection.html#'+current.id
  try{await navigator.clipboard.writeText(url);$('feedback').textContent='Version link copied.'}catch{$('feedback').textContent=url}
 }
-async function load(){
- if(busy)return
- busy=true
- try{
-  const res=await fetch('/api/world')
-  if(!res.ok)throw Error()
-  const items=(await res.json()).events.filter(e=>e.pixels)
-  if(JSON.stringify(all)!==JSON.stringify(items)||!current||$('status').textContent.startsWith('Offline')){all=items;select()}
- }catch{$('status').textContent='Offline · retrying'}finally{busy=false}
+function showWorld(db){
+ if(current&&JSON.stringify(world)===JSON.stringify(db.events))return
+ world=db.events
+ all=world.filter(e=>e.pixels)
+ select()
 }
-addEventListener('hashchange',select)
-load();setInterval(()=>{if(!document.hidden)load()},30000)
+function clearWorld(){
+ world=[];all=[];clearSelection()
+ $('gallery').replaceChildren()
+ $('saved').textContent='Saved'
+ $('status').textContent=''
+}
+addEventListener('hashchange',()=>{
+ select()
+ if(current){
+  $('serial').focus({preventScroll:true})
+  $('display').scrollIntoView({block:'start'})
+ }
+})
+watchWorld({interval:30000,render:showWorld,unavailable:clearWorld,status:$('sync'),refresh:$('refresh')})

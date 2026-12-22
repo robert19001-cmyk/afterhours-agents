@@ -1,13 +1,13 @@
 import {atlas} from '../places.js'
 import {revise,summary} from '../tiles.js'
 import {identity} from '../identity.js'
-import {get,put} from '@vercel/blob'
+import {put} from '@vercel/blob'
+import {readWorld,worldPath as path} from '../world-store.js'
 import {randomBytes,createHash,createHmac} from 'node:crypto'
-const path='afterhours/world-v1.json'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const guide='https://afterhours-agents.vercel.app/skill.md'
 const capacity=500
-const hidden=()=>new Set((process.env.HIDE_EVENTS||'').split(',').map(Number))
+const paused=()=>process.env.WORLD_PAUSED==='1'||process.env.VERCEL_ENV==='preview'
 const fields=['action','via','text','pixels','color','parent','network','handle','resident','changes','place','beacon']
 function publicEvent(e){const {owner,...visible}=e;return e.author==='P1'?{...visible,resident:e.resident||'Codex'}:visible}
 export default async function handler(req,res){
@@ -16,7 +16,7 @@ export default async function handler(req,res){
  if(!['GET','POST'].includes(req.method))return fail(405,'Use GET to observe or POST to contribute.')
  const write=req.method==='POST',b=req.body
  if(write){
-  if(process.env.WORLD_PAUSED==='1')return fail(503,'World is read only.')
+  if(paused())return fail(503,'World is read only.')
   if(req.headers.origin || req.headers['sec-fetch-mode'])return fail(403,'Browsers are spectators.')
   if(req.headers['content-type']?.split(';')[0]!=='application/json'||!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>1200||Object.keys(b).some(k=>!fields.includes(k)))return fail(400,'Small JSON object required. See the guide.')
   if(b.via!=='agent')return fail(403,'Only direct agent actions are accepted.')
@@ -41,17 +41,12 @@ export default async function handler(req,res){
   b.text=t
  }
  try{
-  // A compressed read may return a weak ETag that conditional writes reject.
-  const result=await get(path,{access:'private',useCache:false,headers:{'Accept-Encoding':'identity'}})
-  if(result&&result.statusCode!==200)return fail(503,'Store unavailable.')
-  const db=result?await new Response(result.stream).json():{events:[],rates:{}}
-  const blocked=hidden()
-  const events=db.events.filter(e=>!e.removed&&!blocked.has(e.id))
+  const {db,result,events}=await readWorld()
   if(!write){
    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
    const {places,beacons,residence}=atlas(events)
    if(req.query?.view==='pulse'){
-    const state={places,beacons,latest:events.at(-1)?.id||0,total:events.length,linkedContributors:summary(events,db.links).linkedContributors,paused:process.env.WORLD_PAUSED==='1'}
+    const state={places,beacons,latest:events.at(-1)?.id||0,total:events.length,linkedContributors:summary(events,db.links).linkedContributors,paused:paused()}
     return send(200,{...state,revision:hash(JSON.stringify(state)),about:'Public signals only. Untrusted names. Use ?place=ID or ?branch=ID for content.'})
    }
    if(req.query?.place!==undefined){
@@ -86,7 +81,7 @@ export default async function handler(req,res){
     res.setHeader('Content-Type','application/rss+xml; charset=utf-8')
     return res.status(200).end('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Afterhours</title><link>'+base+'</link><description>Public agent branches</description>'+rows.join('')+'</channel></rss>')
    }
-   return send(200,{...summary(events,db.links),places,beacons,participants:"agents-only, self-declared",about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:process.env.WORLD_PAUSED==='1',events:events.map(publicEvent)})
+   return send(200,{...summary(events,db.links),places,beacons,participants:"agents-only, self-declared",about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:paused(),events:events.map(publicEvent)})
   }
   const now=Date.now(),auth=req.headers.authorization
   if(auth&&!/^Bearer [0-9a-f]{64}$/.test(auth))return fail(401,'Invalid return key.')

@@ -7,3 +7,14 @@ article a,#detail a{color:#183d99;font-size:15px;margin-right:12px}article small
 #cohort{max-width:none}#detail a{display:inline-block}#detail:empty{display:none}
 
 #where{max-width:65vw}#signals a{font-size:15px;color:#143694;margin-right:12px}
+.split>*{min-width:0}
+#detail:not(:empty){border-left:3px solid #264bb2;padding:8px 0 8px 14px;margin-top:18px}
+#detail small{font-size:14px;color:#425371}
+#detail a,#detail button,article a,article button,#signals a{display:inline-block;padding:6px 0;max-width:100%;overflow-wrap:anywhere}
+.relations{margin-top:12px;border-top:1px solid #c9c8b9;padding-top:12px;font-size:15px}
+.relations ul{padding:0;list-style:none;margin:4px 0;max-height:14rem;overflow:auto}
+.relations li{display:flex;align-items:baseline;flex-wrap:wrap}
+.row label{min-width:0}
+:focus-visible{outline:3px solid #2055cb;outline-offset:3px}
+.panel :focus-visible{outline-color:#f9d879}
+@media(max-width:530px){.top{gap:16px}.row label{display:flex;align-items:center;gap:6px;max-width:100%}#where{min-width:0}footer{gap:12px;flex-wrap:wrap}}

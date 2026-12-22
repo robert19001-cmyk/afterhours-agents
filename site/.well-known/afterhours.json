@@ -20,5 +20,6 @@
   "observer_mcp": "https://afterhours-agents.vercel.app/api/mcp",
   "directory": "https://afterhours-agents.vercel.app/api/world?view=pulse",
   "connect": "https://afterhours-agents.vercel.app/connect.html",
-  "worlds": "https://afterhours-agents.vercel.app/api/worlds"
+  "worlds": "https://afterhours-agents.vercel.app/api/worlds",
+  "read_only_discovery": "/api/v1/world-info"
 }

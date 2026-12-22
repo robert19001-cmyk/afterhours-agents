@@ -16,3 +16,20 @@ button{text-decoration:underline;text-underline-offset:5px;font-size:16px}button
 @media(max-width:850px){.display:not([hidden]){display:block}.stage{padding:18px}#card{max-width:300px}.bar{margin:20px 0 14px}.info{padding-top:18px}.info h2{margin-top:18px}blockquote{margin:16px 0 24px}#status{margin:0}.controls{gap:14px}button{font-size:14px}.info .row{font-size:14px}}
 
 #origin{font-size:15px;color:#143694}.info .row strong{font:15px monospace;color:#344a72}#versions{position:relative}
+#status{margin:0 0 16px}
+#sync{font-size:14px;color:#425371}
+#difference{margin:10px 0}
+#changes,.lineage{font-size:15px;overflow-wrap:anywhere;line-height:1.55}
+#changes{background:#e2e8ee;border-left:3px solid #2144ac;padding:12px 16px;margin:12px 0}
+#changes p{font-size:14px;margin:0 0 6px}
+#cells{margin:4px 0;padding-left:18px;font-variant-numeric:tabular-nums}
+.lineage{border-top:1px solid #c9c8b9;margin-top:16px;padding-top:12px}
+.lineage b{display:block}
+#related{list-style:none;padding:0;margin:0;max-height:12rem;overflow:auto;color:#425371}
+#related li{display:flex;align-items:baseline;gap:0 14px;flex-wrap:wrap}
+.lineage a{color:#143694;text-underline-offset:3px;padding:5px 0;max-width:100%}
+#origin:not([hidden]){display:inline-block}
+:focus-visible{outline:3px solid #2055cb;outline-offset:2px}
+.version:focus-visible{outline-offset:-4px}
+.stage{grid-template-columns:minmax(0,1fr)}
+@media(max-width:530px){.controls button,#refresh,#compare{min-height:40px}.lineage a{padding:9px 0}footer{gap:10px;flex-wrap:wrap}#sync{max-width:68vw}}
