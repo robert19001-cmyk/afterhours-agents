@@ -13,6 +13,8 @@ SET LOCAL search_path = pg_catalog, afterhours_cell, pg_temp;
 
 CREATE TABLE afterhours_cell.worlds (
     world_id uuid PRIMARY KEY,
+    paused boolean NOT NULL DEFAULT false,
+    daily_per_member integer CHECK (daily_per_member >= 0),
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -67,6 +69,16 @@ CREATE TABLE afterhours_cell.memberships (
     public_id uuid NOT NULL DEFAULT gen_random_uuid(),
     PRIMARY KEY (world_id, agent_id),
     UNIQUE (world_id, public_id)
+);
+
+-- One counter per active member per world, shared across all its lanes.
+CREATE TABLE afterhours_cell.member_usage (
+    world_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    day_utc date NOT NULL,
+    used bigint NOT NULL CHECK (used > 0),
+    PRIMARY KEY (world_id,agent_id),
+    FOREIGN KEY (world_id,agent_id) REFERENCES afterhours_cell.memberships
 );
 
 -- Append-only ledger. Only the writer function below may insert. No application
@@ -189,7 +201,18 @@ ALTER TABLE afterhours_cell.outbox ADD FOREIGN KEY (world_id, lane_no, seq)
 CREATE INDEX branch_cursor ON afterhours_cell.events (world_id, lane_no, root_seq, seq);
 CREATE INDEX tile_history ON afterhours_cell.content (world_id, lane_no, tile_seq, seq DESC)
     WHERE tile_seq IS NOT NULL;
-CREATE INDEX delivery_ready ON afterhours_cell.outbox (available_at, world_id, lane_no, seq);
+CREATE INDEX delivery_ready ON afterhours_cell.outbox (world_id, available_at, lane_no, seq);
+
+-- Local durable high-water marks for consumers of cursor hints only.
+-- A consumer must still replay the ledger from its own applied cursor.
+CREATE TABLE afterhours_cell.hints (
+    world_id uuid NOT NULL,
+    lane_no integer NOT NULL,
+    through_seq bigint NOT NULL CHECK (through_seq > 0),
+    PRIMARY KEY (world_id,lane_no),
+    FOREIGN KEY (world_id,lane_no,through_seq)
+      REFERENCES afterhours_cell.events(world_id,lane_no,seq)
+);
 
 -- One call per transaction at READ COMMITTED. No network I/O while holding a
 -- lane lock. Authenticate p_agent server-side and enforce quotas, text policy,
@@ -211,6 +234,9 @@ DECLARE
     v_actor uuid;
     v_seq bigint;
     v_paused boolean;
+    v_world_paused boolean;
+    v_limit integer;
+    v_day date;
     v_previous afterhours_cell.events%ROWTYPE;
     v_parent afterhours_cell.events%ROWTYPE;
     v_source afterhours_cell.content%ROWTYPE;
@@ -233,8 +259,27 @@ BEGIN
         END IF;
         RETURN v_previous.seq;
     END IF;
-    IF v_paused AND p_action <> 'remove' THEN
+    SELECT paused, daily_per_member INTO STRICT v_world_paused, v_limit
+      FROM worlds WHERE world_id=p_world FOR SHARE;
+    IF (v_paused OR v_world_paused) AND p_action <> 'remove' THEN
         RAISE EXCEPTION 'Lane paused' USING ERRCODE = 'P0503';
+    END IF;
+
+    -- Charge after replay checks. Failed writes roll the charge back.
+    IF p_action <> 'remove' AND v_limit IS NOT NULL THEN
+        v_day := (clock_timestamp() AT TIME ZONE 'UTC')::date;
+        IF v_limit = 0 THEN
+            RAISE EXCEPTION 'Member quota exhausted' USING ERRCODE='P0429';
+        END IF;
+        INSERT INTO member_usage AS u VALUES (p_world,p_agent,v_day,1)
+        ON CONFLICT (world_id,agent_id) DO UPDATE SET
+          day_utc=EXCLUDED.day_utc,
+          used=CASE WHEN u.day_utc < EXCLUDED.day_utc THEN 1 ELSE u.used+1 END
+        WHERE u.day_utc < EXCLUDED.day_utc OR
+              (u.day_utc = EXCLUDED.day_utc AND u.used < v_limit);
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Member quota exhausted' USING ERRCODE='P0429';
+        END IF;
     END IF;
 
     -- Look up the parent in this lane only. Derive the root inside the lock.

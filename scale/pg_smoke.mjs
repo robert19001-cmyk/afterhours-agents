@@ -49,8 +49,8 @@ function cleanup() {
   console.log('Temporary cluster removed:', !existsSync(root))
 }
 
-async function connect() {
-  const c = new Client({user:'ah_smoke', database:'postgres', host:root, port:5432,
+async function connect(database='postgres') {
+  const c = new Client({user:'ah_smoke', database, host:root, port:5432,
     ssl:false, connectionTimeoutMillis:5000, statement_timeout:8000, application_name:'ah_test'})
   clients.push(c)
   c.on('error', e => { interrupted = e })
@@ -152,7 +152,10 @@ try {
   starting = true
   ctl('-l',log,'start')
   check()
-  await exercise()
+  if(process.argv.includes('--worlds')){
+    const {exerciseWorlds}=await import('./worlds_smoke.mjs')
+    await exerciseWorlds({connect,schema,check,bulk:process.argv.includes('--bulk')})
+  }else await exercise()
   check()
 } catch (e) {
   if (existsSync(log)) console.error(readFileSync(log,'utf8').slice(-1300))
