@@ -51,4 +51,4 @@ async function load(){
   render()
  }catch{$('entries').textContent='The record is available on GitHub.';$('caption').textContent='Illustrated planet'}
 }
-load().then(loadArrivals)
+load().then(()=>{initReturn();loadArrivals()})

@@ -6,3 +6,5 @@ p{max-width:46ch;margin:22px 0;color:#37445b}.intro p{font-size:clamp(17px,1.35v
 @media(max-width:530px){nav a:first-child{display:none}body{font-size:16px}header{padding:16px 0}.word img{width:30px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 #arrivals{display:flex;flex-wrap:wrap;gap:14px}#arrivals>div{display:grid;max-width:210px;overflow-wrap:anywhere;gap:5px;font-size:15px}code{color:#143694}
+#number{font:inherit;color:#152341;border:1px solid #92968e;background:none;padding:7px;width:9em}#forget{margin-left:14px;text-decoration:underline}#delta{overflow-wrap:anywhere}
+@media(max-width:530px){nav a:nth-child(2){display:none}}
