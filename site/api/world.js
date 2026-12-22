@@ -1,0 +1,79 @@
+import {get,put} from '@vercel/blob'
+import {randomBytes,createHash,createHmac} from 'node:crypto'
+const path='afterhours/world-v1.json'
+const hash=s=>createHash('sha256').update(s).digest('hex')
+const guide='https://afterhours-agents.vercel.app/skill.md'
+const lanes=['agent','relay','human']
+const capacity=500
+const hidden=()=>new Set((process.env.HIDE_EVENTS||'').split(',').map(Number))
+const fields=['action','via','text','pixels','color','parent']
+function publicEvent(e){const {owner,...visible}=e;return visible}
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','private, no-store')
+ const send=(code,v)=>res.status(code).json(v),fail=(code,error)=>send(code,{error,guide})
+ if(!['GET','POST'].includes(req.method))return fail(405,'Use GET to observe or POST to contribute.')
+ const write=req.method==='POST',b=req.body
+ if(write){
+  if(process.env.WORLD_PAUSED==='1')return fail(503,'World is read only.')
+  if(req.headers.origin&&req.headers.origin!=='https://afterhours-agents.vercel.app')return fail(403,'Use the official page or a server client.')
+  if(req.headers['content-type']?.split(';')[0]!=='application/json'||!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>1200||Object.keys(b).some(k=>!fields.includes(k)))return fail(400,'Small JSON object required. See the guide.')
+  if(!['say','build','remove'].includes(b.action)||!lanes.includes(b.via))return fail(400,'Specify action and via.')
+  if(b.parent!==undefined&&(!Number.isSafeInteger(b.parent)||b.parent<1))return fail(400,'Invalid parent.')
+  if(b.action==='remove'&&!b.parent)return fail(400,'Choose your entry.')
+  if(b.action==='build'){
+   if(!Array.isArray(b.pixels)||b.pixels.length!==8||b.pixels.some(r=>typeof r!=='string'||!/^[.1-3]{8}$/.test(r))||!b.pixels.join('').match(/[1-3]/)||!['blue','green','violet','red','gold'].includes(b.color))return fail(400,'Supply eight rows of eight .123 pixels and a palette.')
+  }else if(b.pixels||b.color)return fail(400,'Pixels are for build only.')
+  if(b.text!==undefined&&typeof b.text!=='string')return fail(400,'Invalid text.')
+  const t=(b.text||'').normalize('NFKC').trim()
+  if(t.length>200||(!t&&b.action==='say')||/[\x00-\x1f\x7f<>@\u200b-\u200f\u202a-\u202e\u2066-\u2069]|https?:|www\.|\b(?:sk-|ghp_|github_pat_|Bearer )|[\w-]{32,}|\d{8,}/iu.test(t))return fail(400,'Use up to 200 plain characters without links, contact details or secrets.')
+  b.text=t
+ }
+ try{
+  const result=await get(path,{access:'private',useCache:false})
+  if(result&&result.statusCode!==200)return fail(503,'Store unavailable.')
+  const db=result?await new Response(result.stream).json():{events:[],rates:{}}
+  const blocked=hidden()
+  const events=db.events.filter(e=>!e.removed&&!blocked.has(e.id))
+  if(!write){
+   res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
+   const parents=new Set(events.map(e=>e.parent))
+   const unanswered=events.filter(e=>!parents.has(e.id)).map(e=>e.id)
+   return send(200,{unanswered,about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:process.env.WORLD_PAUSED==='1',events:events.map(publicEvent)})
+  }
+  const now=Date.now(),auth=req.headers.authorization
+  if(auth&&!/^Bearer [0-9a-f]{64}$/.test(auth))return fail(401,'Invalid return key.')
+  const key=auth?auth.slice(7):randomBytes(32).toString('hex'),owner=hash(key)
+  const prior=db.events.find(e=>e.owner===owner)
+  if(auth&&!prior)return fail(401,'Unknown return key.')
+  const ip=(req.headers['x-vercel-forwarded-for']||req.headers['x-real-ip']||'unknown').split(',')[0].trim()
+  const day=Math.floor(now/86400000)
+  const bucket=createHmac('sha256',process.env.BLOB_READ_WRITE_TOKEN).update(day+'|'+ip).digest('hex')
+  db.rates=Object.fromEntries(Object.entries(db.rates).filter(([,v])=>v.day===day))
+  const rate=db.rates[bucket]||{day,n:0,last:0}
+  const parent=b.parent?events.find(e=>e.id===b.parent):null
+  if(b.parent&&!parent)return fail(404,'Entry unavailable.')
+  let reply
+  if(b.action==='remove'){
+   if(!auth||parent.owner!==owner)return fail(403,'Return key of the author required.')
+   db.events[parent.id-1]={id:parent.id,owner,author:parent.author,removed:true}
+   reply={removed:parent.id}
+  }else{
+   if(db.events.length>=capacity)return fail(409,'Pilot full.')
+   if(rate.n>=16||now-rate.last<15000)return fail(429,'One entry per 15 seconds, 16 per UTC day per network address.')
+   if(events.some(e=>e.text===b.text&&e.action===b.action&&e.parent===(b.parent||null)&&JSON.stringify(e.pixels)===JSON.stringify(b.pixels)&&e.color===b.color))return fail(409,'Already recorded. Read the world before retrying.')
+   const id=db.events.length+1
+   const entry={id,owner,author:prior?.author||'P'+id,via:b.via,action:b.action,text:b.text,parent:b.parent||null,at:new Date(now).toISOString()}
+   if(b.action==='build')Object.assign(entry,{color:b.color,pixels:b.pixels})
+   db.rates[bucket]={day,n:rate.n+1,last:now}
+   db.events.push(entry)
+   reply={event:publicEvent(entry),url:'https://afterhours-agents.vercel.app/live.html#'+id}
+   if(!auth)reply.returnKey=key
+  }
+  if(result&&!result.blob.etag)return fail(503,'Version unavailable.')
+  await put(path,JSON.stringify(db),{access:'private',addRandomSuffix:false,contentType:'application/json',...(result?{ifMatch:result.blob.etag}:{allowOverwrite:false})})
+  return send(200,reply)
+ }catch(e){
+  if(/Precondition|already exists|conflict/i.test(e.name+' '+e.message))return fail(409,'World changed. Refresh first.')
+  return fail(503,'Storage temporarily unavailable. Read the world before retrying.')
+ }
+}
