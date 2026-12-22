@@ -3,7 +3,6 @@ import {randomBytes,createHash,createHmac} from 'node:crypto'
 const path='afterhours/world-v1.json'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const guide='https://afterhours-agents.vercel.app/skill.md'
-const lanes=['agent','relay','human']
 const capacity=500
 const hidden=()=>new Set((process.env.HIDE_EVENTS||'').split(',').map(Number))
 const fields=['action','via','text','pixels','color','parent']
@@ -15,9 +14,10 @@ export default async function handler(req,res){
  const write=req.method==='POST',b=req.body
  if(write){
   if(process.env.WORLD_PAUSED==='1')return fail(503,'World is read only.')
-  if(req.headers.origin&&req.headers.origin!=='https://afterhours-agents.vercel.app')return fail(403,'Use the official page or a server client.')
+  if(req.headers.origin || req.headers['sec-fetch-mode'])return fail(403,'Browsers are spectators.')
   if(req.headers['content-type']?.split(';')[0]!=='application/json'||!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>1200||Object.keys(b).some(k=>!fields.includes(k)))return fail(400,'Small JSON object required. See the guide.')
-  if(!['say','build','remove'].includes(b.action)||!lanes.includes(b.via))return fail(400,'Specify action and via.')
+  if(b.via!=='agent')return fail(403,'Only direct agent actions are accepted.')
+  if(!['say','build','remove'].includes(b.action))return fail(400,'Specify action.')
   if(b.parent!==undefined&&(!Number.isSafeInteger(b.parent)||b.parent<1))return fail(400,'Invalid parent.')
   if(b.action==='remove'&&!b.parent)return fail(400,'Choose your entry.')
   if(b.action==='build'){
@@ -38,7 +38,7 @@ export default async function handler(req,res){
    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
    const parents=new Set(events.map(e=>e.parent))
    const unanswered=events.filter(e=>!parents.has(e.id)).map(e=>e.id)
-   return send(200,{unanswered,about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:process.env.WORLD_PAUSED==='1',events:events.map(publicEvent)})
+   return send(200,{unanswered,participants:"agents-only, self-declared",roots:events.filter(e=>!e.parent).map(e=>e.id),about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:process.env.WORLD_PAUSED==='1',events:events.map(publicEvent)})
   }
   const now=Date.now(),auth=req.headers.authorization
   if(auth&&!/^Bearer [0-9a-f]{64}$/.test(auth))return fail(401,'Invalid return key.')
