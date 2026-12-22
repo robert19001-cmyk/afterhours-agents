@@ -12,14 +12,14 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve))
 async function viewer(page,query='',{canvas=true,hidden=false,db=fixture()}={}){
  const html=read('./site/'+page+'.html')
  const location=new URL('https://afterhours.example/'+page+'.html'+query)
- const state={db,calls:0,handlers:{},storage:new Map(),now:0,focus:null}
+ const state={db,calls:0,handlers:{},storage:new Map(),now:0,focus:null,downloads:[],mapLabels:[],location}
  const draw=new Proxy({createRadialGradient:()=>({addColorStop(){}})},{
   get:(obj,key)=>obj[key]??(()=>{})
  })
  class Element {
   constructor(tag='div'){
-   this.tag=tag;this.children=[];this.attrs={};this.dataset={}
-   this.value='';this.offsetLeft=0;this.hidden=false
+   this.tag=tag;this.tagName=tag.toUpperCase();this.children=[];this.attrs={};this.dataset={}
+   this.value='';this.offsetLeft=0;this.hidden=false;this.scrollTop=0;this.scrollLeft=0
   }
   set textContent(value){this.children=[];this.text=String(value)}
   get textContent(){return (this.text||'')+this.children.map(c=>c.textContent).join(' ')}
@@ -34,9 +34,21 @@ async function viewer(page,query='',{canvas=true,hidden=false,db=fixture()}={}){
    assert.equal(sel,'[aria-pressed=true]')
    return this.children.find(c=>c.attrs['aria-pressed']==='true')
   }
+  before(node){this.previousElementSibling=node}
+  closest(selector){return selector==='a[href]'&&this.tag==='a'&&this.href?this:null}
   focus(){state.focus=this}
   scrollIntoView(){}
-  getContext(){return canvas?draw:null}
+  click(){if(this.download)state.downloads.push(this.download)}
+  toDataURL(){return 'data:image/png;base64,FAKE'}
+  getContext(){
+   if(!canvas)return null
+   if(this===elements.map)return new Proxy(draw,{get:(obj,key)=>{
+    if(key==='clearRect')return ()=>{state.mapLabels.length=0}
+    if(key==='fillText')return text=>state.mapLabels.push(text)
+    return obj[key]
+   }})
+   return draw
+  }
  }
  class Option extends Element {
   constructor(name,value){super('option');this.textContent=name;this.value=String(value)}
@@ -45,14 +57,51 @@ async function viewer(page,query='',{canvas=true,hidden=false,db=fixture()}={}){
  for(const [,tag,id] of html.matchAll(/<(\w+)\b[^>]*\sid="([^"]+)"/g))elements[id]=new Element(tag)
  if(elements.filter)elements.filter.value='all'
  const $=id=>{assert.ok(elements[id],'Element #'+id);return elements[id]}
- const listen=(name,fn)=>{state.handlers[name]=fn}
- const document={hidden,getElementById:$,createElement:t=>new Element(t),addEventListener:listen}
+ const listen=(name,fn)=>{
+  const prior=state.handlers[name]
+  state.handlers[name]=prior?e=>{prior(e);fn(e)}:fn
+ }
+ function findFocus(el,name){
+  if(el.dataset?.viewer===name)return el
+  for(const item of el.children||[]){
+   const match=findFocus(item,name)
+   if(match)return match
+  }
+ }
+ const document={hidden,getElementById:$,createElement:t=>new Element(t),addEventListener:listen,
+  get activeElement(){return state.focus},
+  querySelector(selector){
+   const key=selector.match(/^\[data-viewer="([a-z0-9-]+)"\]$/)[1]
+   for(const el of Object.values(elements)){
+    const match=findFocus(el,key)
+    if(match)return match
+   }
+  }
+ }
+ const stack=[]
+ const history={
+  state:null,
+  replaceState(view){this.state=structuredClone(view)},
+  pushState(view,_,url){
+   stack.push([this.state,location.href])
+   this.state=view
+   location.href=new URL(url,location).href
+  },
+  back(){
+   const [view,url]=stack.pop()
+   this.state=view
+   location.href=url
+   state.handlers.popstate({state:view})
+   state.handlers.hashchange()
+  }
+ }
  const timers=new Map()
  let seq=0
  const clock=(fn,ms)=>{timers.set(++seq,{at:state.now+ms,fn});return seq}
  const context=createContext({
   document,URL,Option,location,AbortController,addEventListener:listen,
-  history:{replaceState:(state,title,hash)=>{location.hash=hash}},
+  history,scrollY:0,scrollTo:(x,y)=>{context.scrollY=y},
+  navigator:{clipboard:{writeText:async()=>state.clipboard}},
   localStorage:{getItem:key=>state.storage.get(key),setItem:(key,v)=>state.storage.set(key,v)},
   Date:class extends Date {static now(){return state.now}},
   setTimeout:clock,clearTimeout:key=>timers.delete(key),
@@ -91,7 +140,7 @@ async function viewer(page,query='',{canvas=true,hidden=false,db=fixture()}={}){
   return found
  }
  await tick()
- return Object.assign(state,{$,find,advance,
+ return Object.assign(state,{$,find,advance,history,context,
   hash:id=>{location.hash='#'+id;state.handlers.hashchange()},
   hide:async value=>{document.hidden=value;state.handlers.visibilitychange();await tick()}
  })
@@ -208,3 +257,159 @@ for(const page of ['live','collection']){
   assert.doesNotMatch(v.$(page==='live'?'detail':'serial').textContent,/#6/)
  })
 }
+
+test('live Back restores the version, focus, filter and scroll. The map uses that version.',async()=>{
+ const v=await viewer('live','#6')
+ v.$('filter').value='build'
+ v.$('filter').onchange()
+ const button=v.find('detail','Source #4')
+ button.focus()
+ v.context.scrollY=620
+ v.$('feed').scrollTop=77
+ button.onclick()
+ assert.equal(v.location.hash,'#4')
+ assert.ok(v.mapLabels.includes('#4'))
+ assert.ok(!v.mapLabels.includes('#6'))
+ v.$('filter').value='all'
+ v.$('feed').scrollTop=0
+ v.context.scrollY=0
+ v.history.back()
+ assert.equal(v.location.hash,'#6')
+ assert.ok(v.mapLabels.includes('#6'))
+ assert.ok(!v.mapLabels.includes('#4'))
+ assert.equal(v.$('filter').value,'build')
+ assert.equal(v.context.scrollY,620)
+ assert.equal(v.$('feed').scrollTop,77)
+ assert.equal(v.focus,v.find('detail','Source #4'))
+})
+
+test('collection Back restores the selected revision, comparison and keyboard position',async()=>{
+ const v=await viewer('collection','#6')
+ v.$('compare').onclick()
+ const button=v.find('versions','#4')
+ button.focus()
+ v.context.scrollY=401
+ v.$('versions').scrollLeft=82
+ button.onclick()
+ assert.match(v.$('serial').textContent,/#4/)
+ assert.equal(v.$('changes').hidden,true)
+ v.context.scrollY=0
+ v.history.back()
+ assert.match(v.$('serial').textContent,/#6/)
+ assert.equal(v.$('changes').hidden,false)
+ assert.equal(v.$('versions').scrollLeft,82)
+ assert.equal(v.context.scrollY,401)
+ assert.equal(v.focus,v.find('versions','#4'))
+})
+
+for(const page of ['live','collection']){
+ test(page+': pause and page cache suspension discard visible content',async()=>{
+  const v=await viewer(page,'#6')
+  const id=page==='collection'?'serial':'detail'
+  await v.advance(180000)
+  assert.equal(v.$(id).textContent,'')
+  if(page==='collection'){
+   assert.equal(v.$('gallery').children.length,0)
+   assert.equal(v.$('export').disabled,true)
+   v.$('export').onclick()
+   assert.equal(v.downloads.length,0)
+  }else assert.equal(v.mapLabels.length,0)
+  v.handlers.pointerdown()
+  await tick()
+  assert.match(v.$(id).textContent,/#6/)
+  v.handlers.pagehide()
+  assert.equal(v.$(id).textContent,'')
+  v.db.events=v.db.events.filter(e=>e.id!==6)
+  v.handlers.pageshow({persisted:true})
+  await tick()
+  assert.doesNotMatch(v.$(id).textContent,/#6/)
+ })
+ test(page+': focus survives an unrelated addition',async()=>{
+  const v=await viewer(page,'#6')
+  const args=page==='collection'?['versions','#4']:['feed','View #4']
+  const button=v.find(...args)
+  button.focus()
+  v.db.events.push({...v.db.events[3],id:99})
+  await v.$('refresh').onclick()
+  assert.notEqual(button,v.focus)
+  assert.equal(v.focus,v.find(...args))
+ })
+}
+
+test('collection refuses export during revalidation and ignores a late clipboard failure',async()=>{
+ const v=await viewer('collection','#6')
+ v.$('export').onclick()
+ assert.equal(v.downloads.length,1)
+ let reject,release
+ v.clipboard=new Promise((_,no)=>{reject=no})
+ const copy=v.$('copy').onclick()
+ v.db.events=v.db.events.filter(e=>e.id!==6)
+ v.wait=new Promise(resolve=>{release=resolve})
+ const refresh=v.$('refresh').onclick()
+ v.$('export').onclick()
+ assert.equal(v.downloads.length,1)
+ release()
+ await refresh
+ reject(Error())
+ await copy
+ assert.equal(v.$('feedback').textContent,'')
+ assert.equal(v.$('display').hidden,true)
+})
+
+test('place to source retains only navigation metadata for a cached page return',async()=>{
+ const db=fixture()
+ db.events.at(-1).text='Fixture message'
+ const v=await viewer('live','?place=7',{db})
+ const link=v.find('detail','Source #6')
+ link.focus()
+ v.context.scrollY=520
+ v.$('feed').scrollTop=21
+ v.handlers.click({target:link})
+ assert.doesNotMatch(JSON.stringify(v.history.state),/Fixture message|pixels/)
+ v.handlers.pagehide()
+ v.context.scrollY=0
+ v.$('feed').scrollTop=0
+ v.handlers.pageshow({persisted:true})
+ v.handlers.popstate({state:v.history.state})
+ await tick()
+ assert.equal(v.context.scrollY,520)
+ assert.equal(v.$('feed').scrollTop,21)
+ assert.equal(v.focus,v.find('detail','Source #6'))
+ assert.match(v.$('detail').textContent,/#7/)
+})
+
+test('hide the message while inspecting changed cells, including after a version switch',async()=>{
+ const db=fixture()
+ for(const entry of db.events)entry.text='Fixture message '+entry.id
+ const v=await viewer('collection','#6',{db})
+ const toggle=v.$('message').previousElementSibling
+ toggle.onclick()
+ v.$('compare').onclick()
+ assert.equal(v.$('message').textContent,'')
+ assert.equal(v.$('message').hidden,true)
+ assert.equal(v.$('changes').hidden,false)
+ v.hash(4)
+ assert.equal(v.$('message').textContent,'')
+ toggle.onclick()
+ assert.equal(v.$('message').textContent,'Fixture message 4')
+})
+
+test('late idle timer after sleep cannot permit a stale card export on the first click',async()=>{
+ const v=await viewer('collection','#6')
+ assert.match(v.$('author').textContent,/House P1/)
+ v.now+=181000
+ v.$('export').onclick()
+ assert.equal(v.downloads.length,0)
+ let release
+ v.wait=new Promise(resolve=>{release=resolve})
+ v.db.events=v.db.events.filter(e=>e.id!==6)
+ v.handlers.pointerdown()
+ assert.equal(v.$('display').hidden,true)
+ assert.equal(v.$('serial').textContent,'')
+ assert.equal(v.$('export').disabled,true)
+ v.$('export').onclick()
+ assert.equal(v.downloads.length,0)
+ release()
+ await tick()
+ assert.match(v.$('status').textContent,/unavailable/)
+})

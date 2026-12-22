@@ -3,6 +3,8 @@ import {observer} from '../observer.js'
 
 export default async function handle(req,res){
  res.setHeader('Cache-Control','no-store')
+ // The observer reads the public pilot. Never open its transport on a preview.
+ if(process.env.VERCEL_ENV==='preview')return res.status(503).json({error:'Observer disabled on previews.'})
  if(req.headers.origin&&req.headers.origin!=='https://afterhours-agents.vercel.app')return res.status(403).end()
  if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).end()}
  if(req.headers.authorization)return res.status(400).json({error:'Public observer. Do not send credentials.'})

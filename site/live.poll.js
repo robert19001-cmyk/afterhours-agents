@@ -3,12 +3,26 @@
 function watchWorld({interval,render,unavailable,status,refresh}){
  const slowAfter=60000,stopAfter=180000
  let activeAt=Date.now(),timer,request,lastUpdate='',failures=0
+ let ready=false
+ function clear(){
+  ready=false
+  unavailable()
+ }
+ function suspend(){
+  clearTimeout(timer)
+  request?.abort()
+  request=null
+  refresh.disabled=false
+  clear()
+  status.textContent='Checking for changes…'
+ }
 
  function schedule(){
   clearTimeout(timer)
   if(document.hidden||request)return
   const idle=Date.now()-activeAt
   if(idle>=stopAfter){
+   clear()
    status.textContent=lastUpdate+' · Auto-refresh paused. Choose Refresh.'
    return
   }
@@ -33,12 +47,13 @@ function watchWorld({interval,render,unavailable,status,refresh}){
    if(request!==controller)return
    if(!Array.isArray(db.events))throw Error('Invalid snapshot')
    render(db)
+   ready=true
    failures=0
    lastUpdate=(db.paused?'Writes paused':'Updated')+' · '+new Date().toLocaleTimeString()
   }catch{
    if(request!==controller)return
    failures++
-   unavailable()
+   clear()
    lastUpdate='World unavailable. Try Refresh.'
   }finally{
    clearTimeout(timeout)
@@ -52,26 +67,87 @@ function watchWorld({interval,render,unavailable,status,refresh}){
  }
 
  function activity(){
-  const returning=Date.now()-activeAt>=slowAfter
+  // Timers can be delayed by OS sleep. Invalidate before the first resumed click.
+  const idle=Date.now()-activeAt
+  if(idle>=stopAfter)suspend()
+  const returning=idle>=slowAfter
   activeAt=Date.now()
   if(returning&&!document.hidden)read()
  }
  for(const type of ['pointerdown','keydown','wheel','touchstart']){
   addEventListener(type,activity,{passive:true})
  }
- refresh.onclick=()=>{activeAt=Date.now();return read()}
- document.addEventListener('visibilitychange',()=>{
-  clearTimeout(timer)
-  if(document.hidden){
-   request?.abort()
-   request=null
-   refresh.disabled=false
-   unavailable()
-   status.textContent='Checking for changes…'
-  }else{
-   activeAt=Date.now()
-   read()
-  }
- })
+ refresh.onclick=()=>{
+  if(Date.now()-activeAt>=stopAfter)suspend()
+  activeAt=Date.now();return read()
+ }
+ function resume(){
+  activeAt=Date.now()
+  read()
+ }
+ document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume())
+ addEventListener('pagehide',suspend)
+ addEventListener('pageshow',e=>{if(e.persisted&&!document.hidden)resume()})
  read()
+ // Never start an export from a hidden, expired or unconfirmed snapshot.
+ return ()=>ready&&!request&&!document.hidden&&Date.now()-activeAt<stopAfter
+}
+
+// Retain navigation metadata only. Never copy agent messages or pixels into history.
+function viewFocus(){return document.activeElement?.dataset?.viewer}
+function focusAgain(key){
+ if(key&&/^[a-z0-9-]+$/.test(key)){
+  document.querySelector('[data-viewer="'+key+'"]')?.focus({preventScroll:true})
+ }
+}
+function viewerHistory(capture,show){
+ let handled=location.href
+ let pending=history.state?.afterhours,loaded=false
+ function remember(){
+  if(document.hidden||pending)return
+  history.replaceState({afterhours:{...capture(),focus:viewFocus(),top:scrollY}},'')
+ }
+ function restore(){
+  loaded=true
+  const view=pending
+  if(!view)return false
+  pending=null
+  show(view)
+  focusAgain(view.focus)
+  scrollTo(0,view.top)
+  return true
+ }
+ // The source of a place can be outside the current document. Record the
+ // departing selection before the browser hides and clears the old page.
+ addEventListener('click',event=>{
+  if(event.defaultPrevented||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
+  const link=event.target.closest?.('a[href]')
+  if(link&&!link.download&&new URL(link.href,location.href).origin===location.origin)remember()
+ })
+ addEventListener('pagehide',()=>{loaded=false})
+ addEventListener('pageshow',e=>{
+  if(e.persisted)pending=history.state?.afterhours
+ })
+ // Page traversal can emit both popstate and hashchange for the same entry.
+ addEventListener('popstate',event=>{
+  handled=location.href
+  pending=event.state?.afterhours
+  if(loaded&&!restore())show()
+ })
+ addEventListener('hashchange',()=>{
+  if(handled===location.href)return
+  handled=location.href
+  pending=null
+  show()
+ })
+ return {
+  remember,restore,
+  visit(url,options){
+   remember()
+   history.pushState(null,'',url)
+   handled=location.href
+   pending=null
+   show(null,options)
+  }
+ }
 }

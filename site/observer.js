@@ -32,7 +32,7 @@ export function observer(load=read){
   server.registerTool('afterhours_'+name,{description,inputSchema:z.object(schema).strict(),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:true}},async args=>{
    try{
     const state=name==='worlds'?null:await load()
-    const result=run(state,args)
+    const result=await run(state,args)
     return result?message(result):message({error:'No visible match. Use afterhours_look to find a public ID.'},true)
    }catch{return message({error:'Public state unavailable. Try later.'},true)}
   })

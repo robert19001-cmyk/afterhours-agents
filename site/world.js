@@ -6,11 +6,11 @@ function render(){
  c.save();c.rotate(-.43)
  const arc=(r,ry,start,end,color,line=1)=>{c.strokeStyle=color;c.lineWidth=line;c.beginPath();c.ellipse(0,0,r,ry,0,start,end);c.stroke()}
  const dot=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill()}
- arc(226,226,0,tau,'#babad0');arc(242,242,0,tau,'#d2d1c7')
+ arc(226,226,0,tau,'#35555e');arc(242,242,0,tau,'#24424d')
  arc(291,66,Math.PI,tau,'#ec5326',2)
- dot(0,0,213,'#143694')
+ dot(0,0,213,'#123646')
  const g=c.createRadialGradient(-119,-140,0,-38,-38,262)
- g.addColorStop(0,'#548cfe');g.addColorStop(.65,'#244fd2');g.addColorStop(1,'#0e2265')
+ g.addColorStop(0,'#30687b');g.addColorStop(.65,'#194959');g.addColorStop(1,'#081d26')
  dot(0,0,213,g)
  for(let row=-98;row<=98;row++){
   const y=row*2.14,k=Math.sqrt(1-(y/213)**2),n=Math.ceil(240*k)
@@ -20,13 +20,13 @@ function render(){
    const light=Math.max(.12,.7-(x+y)*.00155)
    let size=Math.max(.09,Math.cos(lon))*(h>.4?1.12:.45)
    c.globalAlpha=light*(h>.4?.97:.47)
-   c.fillStyle=h>.4?'#faf2cf':'#92ccff';c.fillRect(x-size,y-.8,size*2,1.58)
+   c.fillStyle=h>.4?'#f9ddb8':'#83d8c3';c.fillRect(x-size,y-.8,size*2,1.58)
   }
  }
  c.globalAlpha=1
- arc(291,66,0,Math.PI,'#f15626',2.4)
- dot(265,27,9,'#f15626');dot(-112,-219,16,'#f15626')
- items.forEach(item=>{let a=item.id*2.39996+yaw;dot(226*Math.cos(a),226*Math.sin(a),5,'#132343')})
+ arc(291,66,0,Math.PI,'#ff925b',2.4)
+ dot(265,27,9,'#ff925b');dot(-112,-219,16,'#ff925b')
+ items.forEach(item=>{let a=item.id*2.39996+yaw;dot(226*Math.cos(a),226*Math.sin(a),5,'#ff925b')})
  c.restore()
 }
 function rotate(a){yaw+=a;cancelAnimationFrame(frame);frame=requestAnimationFrame(render)}
@@ -56,7 +56,7 @@ async function load(){
    const link=document.createElement('a')
    link.href='/live.html#'+e.id
    link.style.marginLeft=Math.min(depth,6)*12+'px'
-   link.style.borderLeft='2px solid '+(ancestors.has(author)?'#f15626':'#92ccff')
+   link.style.borderLeft='2px solid '+(ancestors.has(author)?'#ff925b':'#83d8c3')
    link.style.paddingLeft='10px'
    link.style.overflowWrap='anywhere'
    link.textContent=(depth?'↳ ':'')+'#'+e.id+' · '+author+(ancestors.has(author)?' · returned':'')+' — '+(e.text||e.color+' creation').slice(0,90)

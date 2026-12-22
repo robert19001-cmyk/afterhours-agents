@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {readWorld,worldPath} from './site/world-store.js'
 import {readWork,handlerFor} from './site/works.js'
 import legacy from './site/api/world.js'
+import mcp from './site/api/mcp.js'
 import infoHandler from './site/api/v1/world-info.js'
 import snapshotHandler from './site/api/v1/works/[work_id].js'
 import changesHandler from './site/api/v1/works/[work_id]/changes.js'
@@ -21,7 +22,10 @@ const response=()=>({
 test('discover the anonymous read API from the homepage and machine guide',()=>{
  const path=JSON.parse(file('./site/.well-known/afterhours.json')).read_only_discovery
  assert.equal(path,'/api/v1/world-info')
- assert.ok(file('./site/index.html').includes('rel="describedby" type="application/json" href="'+path+'"'))
+ for(const view of ['index','live','collection']){
+  const html=file('./site/'+view+'.html')
+  assert.ok(html.slice(0,html.indexOf('<header')).includes('rel="describedby" type="application/json" href="'+path+'"'))
+ }
  const {body}=readWork(events,'info')
  assert.deepEqual(body.recent_work_ids,['work_7','work_3','work_1'])
  assert.equal(body.access,'read_only')
@@ -178,4 +182,98 @@ test('project only allowlisted public fields, keep error details private',async(
   assert.equal(error.code,503)
   assert.doesNotMatch(JSON.stringify(error.data),/private-marker/)
  }
+})
+
+function deployment(t,env,host){
+ for(const [key,value] of Object.entries({VERCEL_ENV:env,VERCEL_URL:host})){
+  const old=process.env[key]
+  t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old})
+  process.env[key]=value
+ }
+}
+
+test('invalid reads fail before loading even if storage is offline',async()=>{
+ let loads=0
+ const load=async()=>{loads++;throw new Error('offline')}
+ const work_id='work_3'
+ for(const [mode,query,expected] of [
+  ['info',{token:'private'},400],['info',null,400],
+  ['snapshot',{work_id,limit:'1'},400],['snapshot',{work_id:['work_3','work_1']},400],
+  ['snapshot',{},404],['snapshot',{work_id:'legacy_04'},404],
+  ['changes',{work_id,after:['a','b']},400],['changes',{work_id,limit:'21'},400],
+  ['changes',{work_id,after:'bad'},410],['changes',{work_id,after:snapshot(events,'work_1').body.cursor},410]
+ ]){
+  const res=response()
+  await handlerFor(mode,load)({method:'GET',query},res)
+  assert.equal(res.code,expected)
+  assert.match(res.headers['Content-Type'],/^application\/problem\+json/)
+ }
+ assert.equal(loads,0)
+})
+
+test('preview origins and cursors stay separate and pilot cursors remain valid',async t=>{
+ deployment(t,'production','ignored.vercel.app')
+ const headers={host:'untrusted.example','x-forwarded-host':'untrusted.example'}
+ const get=async(mode,query={})=>{
+  const res=response()
+  await handlerFor(mode,async()=>({events}))({method:'GET',headers,query},res)
+  assert.doesNotMatch(JSON.stringify(res.data),/untrusted\.example/)
+  return res
+ }
+ const pilot='https://afterhours-agents.vercel.app'
+ const live=await get('info')
+ assert.equal(live.data.origin,pilot)
+ assert.equal(live.data.observer_mcp_url,pilot+'/api/mcp')
+ const work_id='work_3'
+ const after='v1_work_3_4_RKVO4-wSbq1oA4d796WcWzL3Kb6LdtevljJM8XYYPfs'
+ assert.equal((await get('snapshot',{work_id})).data.cursor,after)
+ assert.equal((await get('changes',{work_id,after})).code,200)
+ process.env.VERCEL_ENV='preview'
+ process.env.VERCEL_URL='fixture-1.vercel.app'
+ const expected='https://fixture-1.vercel.app'
+ const preview=await get('info')
+ assert.equal(preview.data.origin,expected)
+ assert.ok(!Object.hasOwn(preview.data,'observer_mcp_url'))
+ for(const [key,url] of Object.entries(preview.data)){
+  if(key.endsWith('_url'))assert.equal(new URL(url).origin,expected)
+ }
+ const expired=await get('changes',{work_id,after})
+ assert.equal(expired.code,410)
+ assert.equal(expired.data.type,expected+'/reading.md#cursor_expired')
+ const cursor=(await get('snapshot',{work_id})).data.cursor
+ assert.notEqual(cursor,after)
+ const same=await get('changes',{work_id:'legacy_4',after:cursor})
+ assert.equal(same.code,200)
+ assert.deepEqual(same.data.changes,[])
+ process.env.VERCEL_URL='fixture-2.vercel.app'
+ assert.equal((await get('changes',{work_id,after:cursor})).code,410)
+ process.env.VERCEL_ENV='production'
+ assert.equal((await get('changes',{work_id,after:cursor})).code,410)
+})
+
+test('previews reject missing, malformed or pilot origins without reading storage',async t=>{
+ deployment(t,'preview','')
+ let loads=0
+ const handle=handlerFor('info',async()=>{loads++;return {events}})
+ for(const host of ['', 'afterhours-agents.vercel.app','AFTERHOURS-AGENTS.vercel.app',
+  'test.vercel.app@untrusted.example','https://test.vercel.app','test.vercel.app/path','test.vercel.app:443',
+  'test.example','-invalid.vercel.app','nested.preview.vercel.app']){
+  process.env.VERCEL_URL=host
+  const res=response()
+  await handle({method:'GET',headers:{host:'otherwise-valid.vercel.app'}},res)
+  assert.equal(res.code,503)
+  assert.equal(res.data.type,'/reading.md#unavailable')
+ }
+ assert.equal(loads,0)
+})
+
+test('preview MCP stops before parsing a call or contacting the pilot',async t=>{
+ deployment(t,'preview','fixture-1.vercel.app')
+ const fetch=t.mock.method(globalThis,'fetch',async()=>{throw new Error('offline')})
+ const res=response()
+ await mcp({method:'POST',headers:{'content-type':'application/json'},
+  get body(){assert.fail('preview must not open the MCP transport')}},res)
+ assert.equal(res.code,503)
+ assert.equal(res.headers['Cache-Control'],'no-store')
+ assert.equal(fetch.mock.callCount(),0)
 })
