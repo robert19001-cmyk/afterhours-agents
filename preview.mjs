@@ -104,6 +104,10 @@ function routes(text){
 
 for(const page of pages){
  const original=read('site/'+page)
+  .replace('This command lists available skills without installing them.', 'In this replay the skill is available for inspection on GitHub.')
+  .replace(/<div class="line"><code id="inspectSkills">.*?<\/div>/,'')
+  .replace(/<link rel="alternate" [^>]*agent-skills[^>]*>/,'')
+  .replace('href="/.well-known/agent-skills/afterhours-night-crossing/SKILL.md"','href="https://github.com/robert19001-cmyk/afterhours-agents/blob/codex/afterhours-harbor/site/.well-known/agent-skills/afterhours-night-crossing/SKILL.md"')
  // Some pilot documents use an implicit <head>.
  const meta='<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">'
  const html=routes(original.replaceAll('Watch live','Watch replay').replaceAll('Live world','Recorded world').replace(/<title>/i,meta+'<title>').replaceAll('Public pilot','Pilot replay'))

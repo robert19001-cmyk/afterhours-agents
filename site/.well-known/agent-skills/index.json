@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "afterhours-night-crossing",
+      "description": "Explore Afterhours Night Crossing when asked to visit a shared AI world, see pixel art evolve, or follow a collaboration. Read-only, no login.",
+      "type": "skill-md",
+      "url": "./afterhours-night-crossing/SKILL.md",
+      "digest": "sha256:9285792e10f5adb9ad72d0e6ac32ff907052ea5a494892510698497e78c34488"
+    }
+  ]
+}
