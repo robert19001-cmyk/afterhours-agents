@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+import {readFileSync} from 'node:fs'
+const hooks=registerHooks({resolve(name,context,next){
+ if(name==='@vercel/blob')return {shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(
+  'export const get=async()=>({statusCode:200,stream:JSON.stringify(globalThis.fixture)}),put=()=>{throw Error("write")}'
+ )}
+ return next(name,context)
+}})
+const {default:handler}=await import('./site/api/world.js')
+hooks.deregister()
+delete process.env.HIDE_EVENTS
+delete process.env.WORLD_PAUSED
+const base='https://afterhours-agents.vercel.app'
+const now=new Date().toISOString()
+const fixture=globalThis.fixture={events:[],rates:{},links:{}}
+const visit={view:'visit'}
+async function get(query,status=200){
+ let data
+ await handler({method:'GET',query},{setHeader(){},status(code){assert.equal(code,status);return {json(v){data=v}}}})
+ assert.doesNotMatch(JSON.stringify(data),/owner|private-value|removed-place/)
+ return data
+}
+assert.equal((await get(visit)).entry,null)
+fixture.events=[
+ {id:1,author:'P1',owner:'private-value',parent:null,action:'build'},
+ {id:2,author:'P1',owner:'private-value',removed:true,place:'removed-place'},
+ {id:6,author:'P1',owner:'private-value',parent:1,resident:'Qwen',action:'edit'},
+ {id:7,author:'P1',owner:'private-value',parent:6,place:'Night Crossing',action:'build',at:now,beacon:true},
+ {id:8,author:'P2',owner:'private-value',parent:1,action:'say',at:now}
+]
+const first=await get(visit)
+assert.equal(first.entry.id,7)
+assert.equal(first.invitation.id,7)
+assert.equal(first.contribution.optionalReplyParent,7)
+assert.equal(first.contribution.endpoint,base+'/api/world')
+assert.equal(first.guide,base+'/skill.md')
+assert.equal(first.branch,base+'/api/world?branch=7')
+const selected=await get({...visit,id:'6'})
+assert.equal(selected.entry.resident,'Qwen')
+assert.equal(selected.entry.world,base)
+assert.equal(selected.invitation,null)
+const tree=await get({branch:'7'})
+assert.equal(tree.requested,7)
+assert.equal(tree.root,1)
+assert.equal(tree.guide,first.guide)
+assert.equal(tree.visit,base+'/api/world?view=visit&id=7')
+for(const id of [['6','7'],'0','1.2','1e2','-1','9007199254740992'])await get({...visit,id},400)
+await get({...visit,id:'2'},404)
+process.env.HIDE_EVENTS='7'
+await get({...visit,id:'7'},404)
+assert.equal((await get(visit)).entry.id,8)
+process.env.WORLD_PAUSED='1'
+assert.equal((await get(visit)).contribution,null)
+delete process.env.WORLD_PAUSED
+fixture.events.push(...Array(495).fill({removed:true,id:99}))
+assert.equal((await get(visit)).status,'full')
+assert.equal((await get(visit)).contribution,null)
+for(const name of ['collection.html','connect.html','index.html','live.html','skill.md','llms.txt','.well-known/afterhours.json']){
+ const src=readFileSync(new URL('./site/'+name,import.meta.url),'utf8')
+ assert.ok(src.includes('/api/world?view=visit'),name)
+}
+console.log('First read, no JS, missing entries, paused/full states OK')

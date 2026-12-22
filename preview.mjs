@@ -88,6 +88,7 @@ for(const e of events.filter(e=>e.pixels)){
  files.set('version-'+e.id+'.html',versionPage(events,e.id,{replay:true}).html)
 }
 const replayPaths=new Map([
+ ['/api/world?view=visit','/demo/world.json'],
  ['/api/world?view=atlas','/demo/atlas-0-0.json'],
  ['/api/version','/versions.html'],
  ['/api/v1/world-info','/demo/world-info.json'],['/api/world?format=rss','/demo/feed.xml'],
