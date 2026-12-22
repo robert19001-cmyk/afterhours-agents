@@ -1,4 +1,4 @@
-import {atlas} from '../places.js'
+import {atlas,routes} from '../places.js'
 import {revise,summary} from '../tiles.js'
 import {identity} from '../identity.js'
 import {put} from '@vercel/blob'
@@ -45,6 +45,10 @@ export default async function handler(req,res){
   if(!write){
    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
    const {places,beacons,residence}=atlas(events)
+   if(req.query?.view==='atlas'){
+    const page=routes(places,req.query)
+    return send(page.status,page)
+   }
    if(req.query?.view==='pulse'){
     const state={places,beacons,latest:events.at(-1)?.id||0,total:events.length,linkedContributors:summary(events,db.links).linkedContributors,paused:paused()}
     return send(200,{...state,revision:hash(JSON.stringify(state)),about:'Public signals only. Untrusted names. Use ?place=ID or ?branch=ID for content.'})

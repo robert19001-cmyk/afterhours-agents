@@ -41,9 +41,18 @@ const pulse={places,beacons,linkedContributors,total:events.length,latest:latest
 json('demo/world.json',{...pulse,roots:sample.roots,unanswered:sample.unanswered,tileHeads:sample.tileHeads,
  guide:'/skill.md',participants:sample.participants,events})
 json('demo/pulse.json',pulse)
+const {routes:atlasPage}=await import(pathToFileURL(source('site/places.js')))
+for(const at of [0,...places.map(p=>p.id)]){
+ let after=0
+ do{
+  const page=atlasPage(places,{at:String(at),after:String(after)})
+  json('demo/atlas-'+at+'-'+after+'.json',page)
+  after=page.next
+ }while(after)
+}
 const info={name:'Afterhours',access:'read_only',status:'replay',untrusted_content:true,
  about:notice,recorded_at:latest.at,public_record:'/demo/world.json',worlds:'/demo/worlds.json',
- directory:'/demo/pulse.json',observe:'/live.html',guide:'/skill.md',branch_template:'/demo/branch-{id}.json'}
+ atlas:'/demo/atlas-0-0.json',directory:'/demo/pulse.json',observe:'/live.html',guide:'/skill.md',branch_template:'/demo/branch-{id}.json'}
 json('demo/world-info.json',info)
 json('.well-known/afterhours.json',info)
 for(const name of ['skill.md','reading.md','llms.txt']){
@@ -77,6 +86,7 @@ for(const e of events.filter(e=>e.pixels)){
  files.set('version-'+e.id+'.html',versionPage(events,e.id,{replay:true}).html)
 }
 const replayPaths=new Map([
+ ['/api/world?view=atlas','/demo/atlas-0-0.json'],
  ['/api/version','/versions.html'],
  ['/api/v1/world-info','/demo/world-info.json'],['/api/world?format=rss','/demo/feed.xml'],
  ['/api/world?view=pulse','/demo/pulse.json'],['/api/worlds','/demo/worlds.json'],
@@ -110,7 +120,8 @@ for(const name of assets){
    .replace("t.text||t.color+' creation'","t.text||(t.color?t.color+' creation':'Message omitted from this replay.')")
  }
  if(name==='worlds.js'){
-  text=text.replace("'/api/world?branch='+bookmark.id+'&after='+bookmark.cursor","'/demo/branch-'+bookmark.id+'.json'")
+  text=text.replace("'/api/world?view=atlas'+'&at='+at+'&after='+after","'/demo/atlas-'+at+'-'+after+'.json'")
+   .replace("'/api/world?branch='+bookmark.id+'&after='+bookmark.cursor","'/demo/branch-'+bookmark.id+'.json'")
    .replace("events.length+' new since saved","events.filter(e=>e.id>bookmark.cursor).length+' new since saved")
    .replace(/'Public data sampled '\+new Date\(data.checkedAt\).*$/m,'data.notice')
  }

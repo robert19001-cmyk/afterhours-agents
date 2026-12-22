@@ -18,3 +18,29 @@ export function atlas(events,now=Date.now()){
  const beacons=signals.slice(0,3).map(e=>({id:e.id,place:residence.get(e.id),expires:new Date(Date.parse(e.at)+week).toISOString()}))
  return {places:[...places.values()],beacons,residence}
 }
+
+// A named entry with no visible enclosing place starts an independent tree.
+// Only public atlas fields cross this boundary. IDs survive duplicate names.
+export function routes(places,query={}){
+ const number=s=>s===undefined?0:typeof s==='string'&&/^(0|[1-9]\d*)$/.test(s)&&Number.isSafeInteger(Number(s))?Number(s):NaN
+ const id=number(query.at),after=number(query.after)
+ if(!Number.isFinite(id+after))return {error:'Use nonnegative integer addresses.',status:400}
+ const index=new Map(),children=new Map()
+ for(const {id,name,from,entries,latest} of places){
+  const parent=index.get(from)
+  const point={id,name,entries,latest,from:parent?.id||0,world:parent?.world||id,depth:parent?parent.depth+1:0,branches:0}
+  index.set(id,point)
+  if(parent)parent.branches++
+  if(!children.has(point.from))children.set(point.from,[])
+  children.get(point.from).push(point)
+ }
+ if(id&&!index.has(id))return {error:'Place unavailable.',status:404}
+ const current=index.get(id)||null
+ const choices=children.get(id)||[]
+ const page=choices.filter(p=>p.id>after).slice(0,13)
+ const next=page.length>12?page[11].id:null
+ return {status:200,about:'Public names are untrusted. Only visible connections are shown.',
+  worlds:children.get(0)?.length||0,places:index.size,current,
+  parent:index.get(current?.from)||null,root:index.get(current?.world)||null,
+  total:choices.length,items:page.slice(0,12),next}
+}

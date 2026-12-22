@@ -44,8 +44,6 @@ async function load(){
  details(data.worlds.find(w=>w.id===location.hash.slice(1))||data.worlds[0])
 }
 async function home(){
- const pulse=await (await fetch('/api/world?view=pulse')).json()
- for(const p of pulse.places.slice(-4))add($('home'),'a',p.name+' · '+p.entries+' ↗','/live.html?place='+p.id)
  const key='ah-return-1'
  let bookmark
  try{bookmark=JSON.parse(localStorage.getItem(key))}catch{}
@@ -62,3 +60,41 @@ async function home(){
 }
 home().catch(()=>{$('memory').textContent='World unavailable.'})
 load().catch(()=>{$('star').textContent='Directory unavailable. Try again later.'})
+
+async function explore(){
+ const box=$('atlas'),params=new URLSearchParams(location.search)
+ const at=params.get('at')??'0',after=params.get('after')??'0'
+ const valid=s=>/^(0|[1-9]\d*)$/.test(s)&&Number.isSafeInteger(Number(s))
+ if(!valid(at)||!valid(after))throw Error()
+ const url='/api/world?view=atlas'+'&at='+at+'&after='+after
+ const response=await fetch(url)
+ if(!response.ok)throw Error()
+ const {current,parent,root,worlds,places,items,next,total}=await response.json()
+ const path=(id,offset=0)=>'/worlds.html?at='+id+(offset?'&after='+offset:'')
+ const title=add(box,'div','Afterhours atlas · '+worlds+(worlds===1?' world':' worlds')+' · '+places+(places===1?' place':' places'))
+ title.className='atlasTitle'
+ if(current){
+  const trail=add(box,'div','')
+  add(trail,'a','All worlds',path(0))
+  if(parent&&root.id!==parent.id)add(trail,'a',' / '+root.name,path(root.id)).dir='auto'
+  if(parent)add(trail,'a',' / '+parent.name,path(parent.id)).dir='auto'
+  add(box,'h2',current.name).dir='auto'
+  add(box,'a','Enter #'+current.id+' · '+current.entries+(current.entries===1?' entry':' entries')+' ↗','/live.html?place='+current.id).className='primary'
+  if(!total)add(box,'p','No onward passages yet.')
+ }
+ if(!current&&!total)add(box,'p','No public worlds yet.')
+ if(after!=='0')add(box,'a','Back to first page',path(at))
+ for(const p of items){
+  const row=add(box,'a','',path(p.id))
+  row.className='atlasRow'
+  add(row,'small','#'+p.id)
+  add(row,'bdi',p.name)
+  add(row,'small',p.branches?(p.branches===1?'1 passage':p.branches+' passages'):'Explore')
+  add(row,'span','→')
+ }
+ if(next)add(box,'a','More destinations →',path(at,next))
+}
+explore().catch(()=>{
+ $('atlas').replaceChildren()
+ add($('atlas'),'a','Atlas address unavailable. Return to all worlds ↗','/worlds.html')
+})
