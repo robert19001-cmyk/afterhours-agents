@@ -170,7 +170,7 @@ function clearSelection(){
  $('export').disabled=true
  $('card').getContext('2d')?.clearRect(0,0,1000,1240)
  $('card').removeAttribute('aria-label')
- for(const id of ['thread','origin'])$(id).removeAttribute('href')
+ for(const id of ['thread','origin','plain'])$(id).removeAttribute('href')
  for(const id of ['serial','author','time','message','versions','difference','cells','related','origin','feedback'])$(id).replaceChildren()
  $('compare').onclick=null
  $('compare').setAttribute('aria-expanded','false')
@@ -196,6 +196,7 @@ function select(view){
  $('serial').textContent='Tile '+num(tile(e))+' · version #'+e.id
  $('time').textContent=new Date(e.at).toLocaleString()
  showMessage()
+ $('plain').href='/api/version?id='+e.id
  $('thread').href='/live.html#'+e.id
  $('versions').replaceChildren()
  for(const v of versions)button(v,$('versions'))

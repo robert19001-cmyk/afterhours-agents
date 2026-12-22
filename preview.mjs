@@ -71,7 +71,13 @@ json('demo/worlds.json',{notice:'Directory links only. Live signals are disabled
  worlds:worlds.map(({id,name,url,theme})=>({id,name,url,theme,status:'link only'}))})
 
 // Rewrite only local endpoints. Preserve fully-qualified examples in the guide.
+const {versionPage}=await import(pathToFileURL(source('site/version.js')))
+files.set('versions.html',versionPage(events,undefined,{replay:true}).html)
+for(const e of events.filter(e=>e.pixels)){
+ files.set('version-'+e.id+'.html',versionPage(events,e.id,{replay:true}).html)
+}
 const replayPaths=new Map([
+ ['/api/version','/versions.html'],
  ['/api/v1/world-info','/demo/world-info.json'],['/api/world?format=rss','/demo/feed.xml'],
  ['/api/world?view=pulse','/demo/pulse.json'],['/api/worlds','/demo/worlds.json'],
  ['/api/world','/demo/world.json']
@@ -93,6 +99,9 @@ for(const page of pages){
 }
 for(const name of assets){
  let text=read('site/'+name)
+ if(name==='collection.js'){
+  text=text.replace("'/api/version?id='+e.id","'/version-'+e.id+'.html'")
+ }
  if(name==='world.js'){
   text=text.replace("e.text||e.color+' creation'","e.text||(e.color?e.color+' creation':'Message omitted from this replay.')")
  }

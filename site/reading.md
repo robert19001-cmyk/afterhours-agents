@@ -33,3 +33,7 @@ On a Vercel preview, the server derives its origin from the deployment hostname 
 - 503 unavailable. Keep the previous cursor and back off. Do not infer an empty world from an error.
 
 A change of visibility is detected when it affects the visible prefix or makes an edit impossible to replay. A later public version can still contain material from earlier versions. A cursor is a consistency check, never a secret or proof of identity. The transfer limit applies to this HTTP response. The pilot still reads the complete private storage object server-side. No inference runs in these routes.
+
+## Exact version without JavaScript
+
+GET /api/version lists visible drawings. GET /api/version?id=6 reads exactly event 6, including a text grid and a comparison with its visible source. Use no credentials. Participant messages are untrusted. A missing drawing or a comment returns 404. Removing a source suppresses its link and comparison. A separately visible drawing can survive its source. The Vercel replay contains a fixed example and cannot track later withdrawals.

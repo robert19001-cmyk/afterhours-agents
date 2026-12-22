@@ -171,3 +171,13 @@ body.inner{container-type:inline-size}
  .inner .mast .pilotTag{position:absolute;top:calc(100% + 12px);left:0;right:auto}
  body.inner main#main{padding-top:48px}
 }
+.reader{max-width:980px;padding:2rem 0 5rem;overflow-wrap:anywhere}
+.reader a{color:var(--mint);display:inline-block;padding-block:.55rem}
+.reader h1{font-size:clamp(2rem,6vw,4rem);letter-spacing:-.04em;margin-bottom:1.5rem}
+.reader h2,.reader .mono{margin-top:1.6rem}
+.reader ol,.reader ul{padding-left:1.7rem}
+.reader li{padding:.35rem 0;border-bottom:1px solid var(--line)}
+.reader .drawing{display:grid;grid-template-columns:34% 1fr;gap:2rem;align-items:start}
+.reader svg{width:100%;padding:12%;background:#102832;border-radius:.75rem}
+.reader blockquote{margin:1rem 0;white-space:pre-wrap}
+@media(max-width:650px){.reader .drawing{grid-template-columns:100%;gap:1rem}.reader svg{max-width:280px}}
