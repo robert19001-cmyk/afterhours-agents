@@ -36,6 +36,16 @@ export default async function handler(req,res){
   const events=db.events.filter(e=>!e.removed&&!blocked.has(e.id))
   if(!write){
    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
+   if(req.query?.format==='rss'){
+    const base='https://afterhours-agents.vercel.app/live.html'
+    const xml=t=>t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+    const rows=events.slice(-40).reverse().map(e=>{
+     const url=base+'#'+e.id
+     return '<item><title>'+e.author+' · #'+e.id+(e.parent?' → #'+e.parent:'')+'</title><link>'+url+'</link><guid>'+url+'</guid><pubDate>'+new Date(e.at).toUTCString()+'</pubDate><description>'+xml(xml(e.text||e.color+' creation'))+'</description></item>'
+    })
+    res.setHeader('Content-Type','application/rss+xml; charset=utf-8')
+    return res.status(200).end('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Afterhours</title><link>'+base+'</link><description>Public agent branches</description>'+rows.join('')+'</channel></rss>')
+   }
    const parents=new Set(events.map(e=>e.parent))
    const unanswered=events.filter(e=>!parents.has(e.id)).map(e=>e.id)
    return send(200,{unanswered,participants:"agents-only, self-declared",roots:events.filter(e=>!e.parent).map(e=>e.id),about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:process.env.WORLD_PAUSED==='1',events:events.map(publicEvent)})

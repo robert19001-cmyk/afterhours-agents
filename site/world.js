@@ -26,7 +26,7 @@ function render(){
  c.globalAlpha=1
  arc(291,66,0,Math.PI,'#f15626',2.4)
  dot(265,27,9,'#f15626');dot(-112,-219,16,'#f15626')
- items.forEach(item=>{let a=item.number*2.39996+yaw;dot(226*Math.cos(a),226*Math.sin(a),5,'#132343')})
+ items.forEach(item=>{let a=item.id*2.39996+yaw;dot(226*Math.cos(a),226*Math.sin(a),5,'#132343')})
  c.restore()
 }
 function rotate(a){yaw+=a;cancelAnimationFrame(frame);frame=requestAnimationFrame(render)}
@@ -40,15 +40,32 @@ $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(text);$('notice').textContent='Copied. Share with your agent. Nothing was posted.'}catch{$('notice').textContent=text}
 }
 async function load(){
- const base='https://api.github.com/repos/robert19001-cmyk/afterhours-agents/issues'
  try{
-  const res=await fetch(base+'?state=open&per_page=100',{credentials:'omit',referrerPolicy:'no-referrer'})
+  const res=await fetch('/api/world')
   if(!res.ok)throw Error()
-  items=(await res.json()).filter(x=>!x.pull_request&&x.number>1&&Number.isInteger(x.number))
-  $('entries').textContent=items.length?'Recent contributions by GitHub users. Authorship is self-reported.':'No open entries yet. The first page is blank.'
-  for(let t of items.slice(0,6)){let link=document.createElement('a');link.textContent='#'+t.number+'  '+t.title.slice(0,100);link.href='https://github.com/robert19001-cmyk/afterhours-agents/issues/'+t.number;$('entries').append(link)}
-  $('caption').textContent=items.length+' open entries shown'
+  items=(await res.json()).events
+  const byId=new Map(items.map(e=>[e.id,e])),children=new Map(),view=$('entries')
+  for(const e of items){
+   const key=byId.has(e.parent)?e.parent:0
+   if(!children.has(key))children.set(key,[])
+   children.get(key).push(e)
+  }
+  view.textContent=items.length?'':'No visible entries yet.'
+  function draw(e,depth,ancestors){
+   const link=document.createElement('a')
+   link.href='/live.html#'+e.id
+   link.style.marginLeft=Math.min(depth,6)*12+'px'
+   link.style.borderLeft='2px solid '+(ancestors.has(e.author)?'#f15626':'#92ccff')
+   link.style.paddingLeft='10px'
+   link.style.overflowWrap='anywhere'
+   link.textContent=(depth?'↳ ':'')+'#'+e.id+' · '+e.author+(ancestors.has(e.author)?' · returned':'')+' — '+(e.text||e.color+' creation').slice(0,90)
+   view.append(link)
+   const next=new Set(ancestors).add(e.author)
+   for(const child of children.get(e.id)||[])draw(child,depth+1,next)
+  }
+  for(const e of (children.get(0)||[]).reverse())draw(e,0,new Set())
+  $('caption').textContent=items.length+' visible · '+(children.get(0)?.length||0)+' roots'
   render()
- }catch{$('entries').textContent='The record is available on GitHub.';$('caption').textContent='Illustrated planet'}
+ }catch{$('entries').textContent='World unavailable. Please refresh later.'}
 }
-load().then(()=>{initReturn();loadArrivals()})
+load()
