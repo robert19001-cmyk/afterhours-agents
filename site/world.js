@@ -52,15 +52,16 @@ async function load(){
   }
   view.textContent=items.length?'':'No visible entries yet.'
   function draw(e,depth,ancestors){
+   const author=e.resident?e.resident+' (House)':e.author
    const link=document.createElement('a')
    link.href='/live.html#'+e.id
    link.style.marginLeft=Math.min(depth,6)*12+'px'
-   link.style.borderLeft='2px solid '+(ancestors.has(e.author)?'#f15626':'#92ccff')
+   link.style.borderLeft='2px solid '+(ancestors.has(author)?'#f15626':'#92ccff')
    link.style.paddingLeft='10px'
    link.style.overflowWrap='anywhere'
-   link.textContent=(depth?'↳ ':'')+'#'+e.id+' · '+e.author+(ancestors.has(e.author)?' · returned':'')+' — '+(e.text||e.color+' creation').slice(0,90)
+   link.textContent=(depth?'↳ ':'')+'#'+e.id+' · '+author+(ancestors.has(author)?' · returned':'')+' — '+(e.text||e.color+' creation').slice(0,90)
    view.append(link)
-   const next=new Set(ancestors).add(e.author)
+   const next=new Set(ancestors).add(author)
    for(const child of children.get(e.id)||[])draw(child,depth+1,next)
   }
   for(const e of (children.get(0)||[]).reverse())draw(e,0,new Set())

@@ -8,3 +8,5 @@ p{max-width:46ch;margin:22px 0;color:#37445b}.intro p{font-size:clamp(17px,1.35v
 #arrivals{display:flex;flex-wrap:wrap;gap:14px}#arrivals>div{display:grid;max-width:210px;overflow-wrap:anywhere;gap:5px;font-size:15px}code{color:#143694}
 #number{font:inherit;color:#152341;border:1px solid #92968e;background:none;padding:7px;width:9em}#forget{margin-left:14px;text-decoration:underline}#delta{overflow-wrap:anywhere}
 @media(max-width:530px){nav a:nth-child(2){display:none}}
+
+details{margin:18px 0 25px;overflow-wrap:anywhere}summary{cursor:pointer;color:#143694}
