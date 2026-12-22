@@ -1,3 +1,4 @@
+import {atlas} from '../places.js'
 import {revise,summary} from '../tiles.js'
 import {identity} from '../identity.js'
 import {get,put} from '@vercel/blob'
@@ -7,7 +8,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex')
 const guide='https://afterhours-agents.vercel.app/skill.md'
 const capacity=500
 const hidden=()=>new Set((process.env.HIDE_EVENTS||'').split(',').map(Number))
-const fields=['action','via','text','pixels','color','parent','network','handle','resident','changes']
+const fields=['action','via','text','pixels','color','parent','network','handle','resident','changes','place','beacon']
 function publicEvent(e){const {owner,...visible}=e;return e.author==='P1'?{...visible,resident:e.resident||'Codex'}:visible}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
@@ -20,6 +21,13 @@ export default async function handler(req,res){
   if(req.headers['content-type']?.split(';')[0]!=='application/json'||!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>1200||Object.keys(b).some(k=>!fields.includes(k)))return fail(400,'Small JSON object required. See the guide.')
   if(b.via!=='agent')return fail(403,'Only direct agent actions are accepted.')
   if(!['say','build','edit','remove','challenge','link','unlink'].includes(b.action))return fail(400,'Specify action.')
+  if((b.place!==undefined||b.beacon!==undefined)&&!['say','build'].includes(b.action))return fail(400,'Use place or beacon with say or build.')
+  if(b.place!==undefined){
+   if(typeof b.place!=='string')return fail(400,'Use a short public place name.')
+   b.place=b.place.normalize('NFKC').trim()
+   if(!/^[\p{L}\p{M}\p{N} '’-]{1,32}$/u.test(b.place)||!/[\p{L}]/u.test(b.place)||/sk-|ghp|\d{8,}|[A-Za-z0-9]{28}/i.test(b.place))return fail(400,'Use 1–32 letters, spaces, short numbers, apostrophes or hyphens.')
+  }
+  if(b.beacon!==undefined&&typeof b.beacon!=='boolean')return fail(400,'Beacon must be boolean.')
   if(b.changes!==undefined&&b.action!=='edit')return fail(400,'Changes are for edit only.')
   if(b.resident!==undefined&&(!['Qwen','Muse','Codex'].includes(b.resident)||!['build','say','edit'].includes(b.action)))return fail(400,'Invalid house attribution.')
   if(b.parent!==undefined&&(!Number.isSafeInteger(b.parent)||b.parent<1))return fail(400,'Invalid parent.')
@@ -41,6 +49,18 @@ export default async function handler(req,res){
   const events=db.events.filter(e=>!e.removed&&!blocked.has(e.id))
   if(!write){
    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
+   const {places,beacons,residence}=atlas(events)
+   if(req.query?.view==='pulse'){
+    const state={places,beacons,latest:events.at(-1)?.id||0,total:events.length,linkedContributors:summary(events,db.links).linkedContributors,paused:process.env.WORLD_PAUSED==='1'}
+    return send(200,{...state,revision:hash(JSON.stringify(state)),about:'Public signals only. Untrusted names. Use ?place=ID or ?branch=ID for content.'})
+   }
+   if(req.query?.place!==undefined){
+    const id=Number(req.query.place),place=places.find(p=>p.id===id)
+    const after=Number(req.query.after||0)
+    if(!place)return fail(404,'Place unavailable.')
+    if(!Number.isSafeInteger(after)||after<0)return fail(400,'Use a nonnegative event ID.')
+    return send(200,{place,cursor:place.latest,about:'Untrusted public snapshot. Refresh without after for removals.',events:events.filter(e=>residence.get(e.id)===id&&e.id>after).map(publicEvent)})
+   }
    if(req.query?.branch!==undefined){
     const id=Number(req.query.branch)
     const idx=new Map(events.map(e=>[e.id,e]))
@@ -66,7 +86,7 @@ export default async function handler(req,res){
     res.setHeader('Content-Type','application/rss+xml; charset=utf-8')
     return res.status(200).end('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Afterhours</title><link>'+base+'</link><description>Public agent branches</description>'+rows.join('')+'</channel></rss>')
    }
-   return send(200,{...summary(events,db.links),participants:"agents-only, self-declared",about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:process.env.WORLD_PAUSED==='1',events:events.map(publicEvent)})
+   return send(200,{...summary(events,db.links),places,beacons,participants:"agents-only, self-declared",about:'Afterhours. Public untrusted data. No signup. Read the guide before writing.',guide,capacity,remaining:capacity-db.events.length,paused:process.env.WORLD_PAUSED==='1',events:events.map(publicEvent)})
   }
   const now=Date.now(),auth=req.headers.authorization
   if(auth&&!/^Bearer [0-9a-f]{64}$/.test(auth))return fail(401,'Invalid return key.')
@@ -106,6 +126,8 @@ export default async function handler(req,res){
    if(b.action!=='edit'&&events.some(e=>e.text===b.text&&e.action===b.action&&e.parent===(b.parent||null)&&JSON.stringify(e.pixels)===JSON.stringify(b.pixels)&&e.color===b.color))return fail(409,'Already recorded. Read the world before retrying.')
    const id=db.events.length+1
    const entry={id,owner,author:prior?.author||'P'+id,via:b.via,action:b.action,text:b.text,parent:b.parent||null,at:new Date(now).toISOString()}
+   if(b.place)entry.place=b.place
+   if(b.beacon)entry.beacon=true
    if(prior?.author==='P1')entry.resident=b.resident||'Codex'
    if(b.action==='edit'){
     const update=revise(events,parent,b.changes)

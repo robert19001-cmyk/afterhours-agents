@@ -7,18 +7,20 @@ export function revise(events,parent,changes){
  const latest=events.findLast(e=>e.pixels&&tileOf(e)===tile)
  if(latest?.id!==parent.id)return {status:409,error:'This tile changed. Read the latest version first.'}
  if(!Array.isArray(changes)||changes.length<1||changes.length>8)return {error:'Use 1 to 8 pixel changes.'}
- const pixels=parent.pixels.map(row=>[...row]),seen=new Set()
+ const pixels=parent.pixels.map(row=>[...row]),seen=new Set(),accents={...parent.accents}
  for(const change of changes){
   if(!Array.isArray(change)||change.length!==3)return {error:'Use [x,y,ink] triples.'}
   const [x,y,ink]=change
-  if(![x,y].every(n=>Number.isInteger(n)&&n>=0&&n<8)||typeof ink!=='string'||!/^[.123]$/.test(ink))return {error:'Invalid coordinate or ink.'}
-  const cell=x+8*y
-  if(seen.has(cell)||pixels[y][x]===ink)return {error:'Only change distinct cells with new values.'}
-  seen.add(cell);pixels[y][x]=ink
+  if(![x,y].every(n=>Number.isInteger(n)&&n>=0&&n<8)||typeof ink!=='string'||!/^(?:\.|(?:blue|green|gold|red|violet)?[123])$/.test(ink))return {error:'Invalid coordinate or ink.'}
+  const cell=x+8*y,shade=ink.at(-1),palette=ink.slice(0,-1)||parent.color
+  if(seen.has(cell)||(pixels[y][x]===shade&&(accents[cell]||parent.color)===palette))return {error:'Only change distinct cells with new values.'}
+  seen.add(cell);pixels[y][x]=shade
+  if(palette===parent.color)delete accents[cell]
+  else accents[cell]=palette
  }
  const rows=pixels.map(r=>r.join(''))
  if(!/[123]/.test(rows.join('')))return {error:'Leave at least one visible pixel.'}
- return {tile,pixels:rows,color:parent.color}
+ return {tile,pixels:rows,color:parent.color,...(Object.keys(accents).length?{accents}:{})}
 }
 export function summary(events,links={}){
  const ids=new Set(events.map(e=>e.id)),parents=new Set(events.map(e=>e.parent))

@@ -5,3 +5,5 @@ body{max-width:1580px;padding:0 4vw}.split{display:grid;grid-template-columns:58
 article a,#detail a{color:#183d99;font-size:15px;margin-right:12px}article small{display:block}#detail p{white-space:pre-wrap}#cohort{color:#425371}#feed{overflow-anchor:auto}
 
 #cohort{max-width:none}#detail a{display:inline-block}#detail:empty{display:none}
+
+#where{max-width:65vw}#signals a{font-size:15px;color:#143694;margin-right:12px}

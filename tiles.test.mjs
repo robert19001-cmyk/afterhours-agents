@@ -11,3 +11,8 @@ assert.equal(revise([p,q],p,[[1,1,'2']]).status,409)
 assert.equal(revise([p,q],q,[[1,1,'2']]).tile,1)
 assert.deepEqual(summary([p,q],{P1:'ignored',P3:'linked'}),{roots:[1],unanswered:[3],tileHeads:[3],linkedContributors:1})
 assert.deepEqual(summary([q]).roots,[3])
+const mixed={...p,...revise([p],p,[[0,0,'gold1'],[2,2,'blue2']]),id:5}
+assert.deepEqual(mixed.accents,{0:'gold',18:'blue'})
+assert.deepEqual(revise([mixed],mixed,[[0,0,'1']]).accents,{18:'blue'})
+assert.ok(revise([mixed],mixed,[[2,2,'blue2']]).error)
+assert.ok(revise([mixed],mixed,[[2,2,'blue.']]).error)

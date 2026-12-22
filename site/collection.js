@@ -6,18 +6,20 @@ const num=n=>String(n).padStart(4,'0'),tile=e=>e.tile||e.id
 const store='afterhours-keepsakes-v1'
 let all=[],current,onlySaved=false,compare=false,saved=new Set(),busy=false
 try{saved=new Set(JSON.parse(localStorage.getItem(store)||'[]').filter(Number.isSafeInteger))}catch{}
+const hue=(e,n)=>e.accents?.[n]||e.color
+const changedAt=(e,old,i)=>e.pixels[i>>3][i%8]!==old.pixels[i>>3][i%8]||hue(e,i)!==hue(old,i)
 function px(c,e,x,y,w,old){
  let n=0
  e.pixels.forEach((row,j)=>[...row].forEach((v,i)=>{
-  const left=x+i*w,top=y+j*w,changed=old&&old.pixels[j][i]!==v
+  const left=x+i*w,top=y+j*w,changed=old&&changedAt(e,old,8*j+i)
   if(v!=='.'){
-   c.fillStyle=palettes[e.color][+v-1]
+   c.fillStyle=palettes[hue(e,8*j+i)][+v-1]
    c.fillRect(left,top,w,w)
   }
   if(changed){
    n++
    c.strokeStyle='#fcff9a';c.lineWidth=4;c.strokeRect(left+3,top+3,w-6,w-6)
-   if(v==='.'){c.globalAlpha=.35;c.fillStyle=palettes[e.color][+old.pixels[j][i]-1];c.fillRect(left+7,top+7,w-14,w-14);c.globalAlpha=1}
+   if(v==='.'){c.globalAlpha=.35;c.fillStyle=palettes[hue(e,8*j+i)][+old.pixels[j][i]-1];c.fillRect(left+7,top+7,w-14,w-14);c.globalAlpha=1}
   }
  }))
  return n
@@ -86,7 +88,7 @@ function select(){
  $('versions').scrollLeft=Math.max(0,active.offsetLeft-$('versions').offsetLeft-85)
  $('compare').hidden=!old
  $('compare').textContent='Show changes'
- $('difference').textContent=old?e.pixels.join('').split('').filter((v,i)=>v!==old.pixels[i>>3][i%8]).length+' changed pixels compared with '+label(old)+' · #'+old.id+'.':e.action==='edit'?'Previous version unavailable.':'First version of this tile.'
+ $('difference').textContent=old?e.pixels.join('').split('').filter((v,i)=>changedAt(e,old,i)).length+' changed pixels compared with '+label(old)+' · #'+old.id+'.':e.action==='edit'?'Previous version unavailable.':'First version of this tile.'
  $('compare').onclick=()=>{compare=!compare;poster(e,compare?old:null);$('compare').textContent=compare?'Hide changes':'Show changes'}
  $('save').textContent=saved.has(e.id)?'Unsave version':'Save version'
  poster(e)

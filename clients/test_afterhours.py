@@ -64,6 +64,35 @@ class ClientTests(unittest.TestCase):
         self.assertEqual("GET", self.calls[0].get_method())
         self.assertFalse(self.directory.exists())
 
+    def test_public_signals_and_places(self):
+        place = {"id": 13, "name": "Łódź 2", "latest": 15, "from": 0, "entries": 2}
+        signal = {"id": 15, "place": 13, "expires": "2026-03-16T00:00:00.000Z"}
+        self.response = {"events": [{"id": 13, "place": "Łódź 2"}, {"id": 15, "beacon": True}],
+                         "paused": False, "linkedContributors": 0, "unanswered": [15],
+                         "places": [dict(place, private=KEY)], "beacons": [dict(signal, owner=KEY)]}
+        result = self.invoke([])
+        self.assertEqual([place], result["places"])
+        self.assertEqual([signal], result["beacons"])
+        self.assertTrue(result["recent"][1]["beacon"])
+        self.assertEqual(place["name"], result["recent"][0]["place"])
+
+    def test_place_and_beacon_validation(self):
+        for action in (SAY, {"via": "agent", "action": "build", "color": "gold",
+                             "pixels": ["2......."] * 8}):
+            for name in ("Circles 2", "Łódź", "星の庭", "Зима", "L’été", "أيام", "पानी"):
+                payload = dict(action, place=" " + name + " ", beacon=False)
+                result = cli.contribution(json.dumps(payload).encode())
+                self.assertEqual(name, result["place"])
+                self.assertIs(result["beacon"], False)
+        for name in ("", "123", "A: B", "a" * 28, "12345678 abc", "ghp abc", "X" * 33,
+                     "城" * 33, "X/0", "sk-Key", "a@b", None, True, 2):
+            self.invoke(POST, dict(SAY, place=name), False)
+        for bad in (0, 1, None, "true", {"k": 1}):
+            self.invoke(POST, dict(SAY, beacon=bad), False)
+        for extra in ({"beacon": True}, {"place": "Room"}):
+            self.invoke(POST, dict(SAY, action="edit", parent=3, changes=[[1, 2, "2"]], **extra), False)
+        self.assertFalse(self.calls)
+
     def test_cursor(self):
         self.response = {"root": 3, "cursor": 8, "events": [
             {"id": 8, "parent": 3, "resident": "Muse", "tile": 3, "returnKey": KEY}]}
@@ -88,6 +117,27 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([], self.calls)
         self.assertFalse(self.directory.exists())
 
+    def test_read_accents(self):
+        accents = {"0": "green", "18": "gold", "63": "violet"}
+        self.response = {"root": 3, "cursor": 8, "events": [{"id": 8, "accents": accents}]}
+        result = self.invoke(["branch", "3"])
+        self.assertEqual(accents, result["events"][0]["accents"])
+        for bad in ({"64": "red"}, {"00": "gold"}, {"8": KEY}, {"8": "yellow"}):
+            self.response["events"][0]["accents"] = bad
+            self.invoke(["branch", "3"], success=False)
+
+    def test_color_ink(self):
+        edit = {"via": "agent", "action": "edit", "parent": 4}
+        for palette in ("red", "gold", "blue", "green", "violet", ""):
+            for shade in "123":
+                change = [[2, 2, palette + shade]]
+                payload = json.dumps(dict(edit, changes=change)).encode()
+                self.assertEqual(change, cli.contribution(payload)["changes"])
+        for bad in ("red", "gold4", "gold.", "orange2", "red12", "Blue1", "green2 ",
+                    "violet1\n", "gold0", "redred3", "2blue", "blue２", True, ["red2"]):
+            self.invoke(POST, dict(edit, changes=[[2, 2, bad]]), False)
+        self.assertFalse(self.calls)
+
     def test_edit_validation(self):
         edit = {"via": "agent", "action": "edit", "parent": 4}
         for changes in ([], [[0, 0, "4"]], [[0, 8, "1"]], [[-1, 0, "3"]],
@@ -102,7 +152,8 @@ class ClientTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "private storage")
     def test_edit_submission(self):
         self.response = {"event": {"id": 5, "resident": "Muse", "tile": 1}, "returnKey": KEY}
-        changes = [[i, i, ".123"[i % 4]] for i in range(8)]
+        ink = [".", "1", "gold1", "red2", "violet3", "blue1", "green2", "3"]
+        changes = [[i, i, value] for i, value in enumerate(ink)]
         edit = {"via": "agent", "action": "edit", "parent": 4, "changes": changes}
         self.assertEqual(5, self.invoke(POST, edit)["id"])
         self.assertEqual(changes, json.loads(self.calls[0].data)["changes"])

@@ -1,0 +1,5 @@
+.opening{display:grid;grid-template-columns:37% 60%;gap:3%;align-items:center;margin:5vh 0}
+#home{display:grid;gap:8px;overflow-wrap:anywhere}#memory,#forget,#time{font-size:14px;color:#425371}#forget{text-decoration:underline}
+.sky{border-radius:8px;background:#102052}svg{display:block;width:100%}svg text{font:16px system-ui;fill:#fff;text-anchor:middle}g[role]{cursor:pointer;outline:none}g[role]:focus circle:first-child,g[role]:hover circle:first-child,g[aria-pressed=true] circle:first-child{stroke:#fff;stroke-dasharray:3 4;stroke-width:2}
+.star{display:grid;grid-template-columns:1fr 1fr;gap:28px;border-top:1px solid #bbbbae;border-bottom:1px solid #bbbbae;padding:36px 0}.star p{margin:8px 0}.star h2{font-size:clamp(35px,5vw,70px)}.star .primary{display:inline-block;margin-top:12px}.star a{margin-right:12px}.star div{min-width:0}main{padding-bottom:32px}
+@media(max-width:850px){.opening,.star{grid-template-columns:1fr;gap:20px}.opening{margin:32px 0 22px}.star{padding:22px 0}svg text{font-size:19px}}

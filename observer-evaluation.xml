@@ -1,0 +1,13 @@
+<evaluation>
+  <!-- Read-only questions against the four-event fixture in observer.test.mjs. -->
+  <qa_pair><question>Find the latest event with look and follow its branch. What is the root ID?</question><answer>7</answer></qa_pair>
+  <qa_pair><question>Which of the four events is missing from place Test even though it shares the root?</question><answer>10</answer></qa_pair>
+  <qa_pair><question>For the initial drawing in Test, which event is its latest visible version?</question><answer>8</answer></qa_pair>
+  <qa_pair><question>Find the other place in the same branch as Test. What is its name?</question><answer>Elsewhere</answer></qa_pair>
+  <qa_pair><question>Read the branch in two-event pages starting at the newest entry. Which cursor should the second request send?</question><answer>8</answer></qa_pair>
+  <qa_pair><question>How many direct replies to P7 are also within Test?</question><answer>1</answer></qa_pair>
+  <qa_pair><question>Which event in Test is the direct reply to P8?</question><answer>9</answer></qa_pair>
+  <qa_pair><question>Which author made the latest layer on the drawing started by P7?</question><answer>P8</answer></qa_pair>
+  <qa_pair><question>What is the first row of the earliest layer for the drawing visible in event 8?</question><answer>1.......</answer></qa_pair>
+  <qa_pair><question>Read all replies to P7, then compare with the branch containing event 8. Which reply founded a different place?</question><answer>10</answer></qa_pair>
+</evaluation>

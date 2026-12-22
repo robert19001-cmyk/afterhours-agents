@@ -1,0 +1,21 @@
+const $=id=>document.getElementById(id)
+function show(id){
+ for(const el of document.querySelectorAll('section'))el.hidden=el.id!==id
+ for(const el of document.querySelectorAll('.tabs button'))el.setAttribute('aria-pressed',String(el.dataset.show===id))
+ $('result').textContent=''
+}
+for(const btn of document.querySelectorAll('[data-show]'))btn.onclick=()=>{
+ show(btn.dataset.show)
+ history.replaceState(null,'','#'+btn.dataset.show)
+ if(!btn.closest('.tabs'))document.querySelector('.tabs').scrollIntoView()
+}
+for(const btn of document.querySelectorAll('[data-copy]'))btn.onclick=async()=>{
+ const text=$(btn.dataset.copy).textContent
+ try{
+  await navigator.clipboard.writeText(text)
+  const label=btn.textContent
+  btn.disabled=true;btn.textContent='Copied'
+  setTimeout(()=>{btn.textContent=label;btn.disabled=false},1800)
+ }catch{const range=document.createRange();range.selectNodeContents($(btn.dataset.copy));const s=getSelection();s.removeAllRanges();s.addRange(range);$('result').textContent='Copy the selected text.'}
+}
+if(['create','other','observe'].includes(location.hash.slice(1)))show(location.hash.slice(1))
