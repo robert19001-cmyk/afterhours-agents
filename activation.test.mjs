@@ -75,6 +75,13 @@ test('anonymous observer exposes headroom, safe links and no write access even o
    assert.equal(data.remaining,Number.isInteger(remaining)&&remaining>=0&&remaining<=500?remaining:null)
    assert.equal(data.latest[0].permalink,'https://afterhours-agents.vercel.app/api/version?id=2')
    assert.equal(data.access,'read_only')
+   const page=(await client.callTool({name:'afterhours_look',arguments:{activity:'conversation'}})).structuredContent
+   assert.equal(page.status,status)
+   assert.equal(page.access,'read_only')
+   assert.equal(Boolean(page.private_draft),status==='open')
+   assert.equal(Boolean(page.creatorGuide),status==='open')
+   assert.equal(page.action_required,false)
+   assert.equal(page.return_required,false)
   }
  }finally{await client.close();await server.close()}
 })

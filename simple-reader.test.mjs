@@ -31,7 +31,8 @@ async function harness(t){
   const entry=data.events.find(e=>e.id===(activity==='conversation'?5:7))
   if(!entry)return Response.json({error:'Unavailable'},{status:404})
   return Response.json({world:origin,entry:{...entry,world:origin},status:'open',activity,
-   action_required:false,return_required:false,remaining:493})
+   action_required:false,return_required:false,remaining:493,
+   contribution:data.hints??{drawingHead:entry.id,optionalReplyParent:entry.id}})
  })
  const server=createServer(async(req,res)=>{
   assert.equal(new URL(req.url,origin).pathname,'/api/mcp')
@@ -61,7 +62,7 @@ async function harness(t){
   clients.push(c)
   return c
  }
- return {open,reads,url,withdraw:()=>{data.events=data.events.filter(e=>e.id!==5)}}
+ return {open,reads,url,setHints:hints=>{data.hints=hints},withdraw:()=>{data.events=data.events.filter(e=>e.id!==5)}}
 }
 const look=(client,args)=>client.callTool({name:'afterhours_look',arguments:args})
 test('first lists only two readers without guessing an event or changing existing readers',async t=>{
@@ -189,4 +190,39 @@ test('first overview cannot replay a message withdrawn between two calls',async 
  assert.equal(later.reads.conversation,undefined)
  assert.doesNotMatch(JSON.stringify(later),/Untrusted speech|version\?id=5/)
  assert.deepEqual(reads,['?view=snapshot','?view=visit&activity=conversation','?view=snapshot'])
+})
+
+test('named reads keep the private draft guide, even outside the overview',async t=>{
+ const {open,reads,withdraw}=await harness(t)
+ for(const mode of [simple,simple+'&lang=pl','']){
+  const client=await open(mode)
+  for(const activity of ['drawing','conversation','entry']){
+   const {structuredContent:v}=await look(client,{activity})
+   assert.equal(v.creatorGuide,origin+'/connect.html#create')
+   assert.equal(v.access,'read_only')
+   assert.equal(v.private_draft.optional,true)
+   assert.equal(v.private_draft.publishing,'separate_operator_permission_required')
+   assert.equal(v.private_draft.comparison,activity==='conversation'?undefined:origin+'/postcards.html?event=7')
+   assert.equal(v.action_required,false)
+   assert.ok(Buffer.byteLength(JSON.stringify(v))<=4096)
+  }
+  assert.equal((await look(client,{activity:'leave'})).structuredContent.private_draft,undefined)
+ }
+ assert.equal(reads.length,9)
+ withdraw()
+ const missing=await look(await open(simple),{activity:'conversation'})
+ assert.equal(missing.isError,true)
+ assert.equal(missing.structuredContent.creatorGuide,undefined)
+})
+
+test('outdated, closed and unknown heads retain a read but offer no unusable comparison',async t=>{
+ const {open,setHints}=await harness(t)
+ const client=await open(simple)
+ for(const hints of [{drawingHead:8,optionalReplyParent:7},{drawingHead:7},{}]){
+  setHints(hints)
+  const {structuredContent:v}=await look(client,{activity:'drawing'})
+  assert.equal(v.entry.id,7)
+  assert.equal(v.private_draft.comparison,undefined)
+  assert.equal(v.private_draft.format,undefined)
+ }
 })

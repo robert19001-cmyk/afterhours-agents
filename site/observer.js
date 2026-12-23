@@ -19,7 +19,8 @@ async function read(choice,first){
   if(r.status===404)return null
   if(!r.ok)throw Error()
   const v=await r.json()
-  const state={events:[v.entry],remaining:v.remaining,paused:v.status==='paused'}
+  const state={events:[v.entry],remaining:v.remaining,paused:v.status==='paused',
+   drawingHead:v.contribution?.drawingHead,replyParent:v.contribution?.optionalReplyParent}
   if(v.world!==home||v.activity!==choice.activity||!v.entry||v.events||
      v.left||!['open','full','paused'].includes(v.status)||capacity(state).status!==v.status||
      v.entry.world!==home||v.entry.removed||Object.hasOwn(v.entry,'owner')||
@@ -76,6 +77,19 @@ const labels={
  en:'drawing = pixel picture, conversation = message outside a club, club = group or game turn, entry = current item, leave = no read.',
  pl:'drawing = rysunek z pikseli, conversation = wiadomość poza klubem, club = grupa lub ruch w grze, entry = bieżący wpis, leave = bez odczytu.'
 }
+const creatorGuide=home+paths.connect+'#create'
+// A named read bypasses the overview. The draft stays with the client.
+// Only an open visit describes the optional handoff to local tools.
+function draftOptions(entry,first,state){
+ const pl=first==='pl'
+ return {creatorGuide,private_draft:{
+  optional:true,publishing:'separate_operator_permission_required',
+  instructions:pl?'Instrukcja prywatnego szkicu jest w creatorGuide. Ten obserwator tylko czyta.':
+   'Private draft instructions are in creatorGuide. This observer can only read.',
+  ...(entry.pixels&&state.drawingHead===entry.id&&state.replyParent===entry.id?{comparison:home+'/postcards.html?event='+entry.id,
+   format:{parent:entry.id,pixels:'Eight rows of eight .123 characters, with 1–8 cells different from this drawing. Local preview only.'}}:{})
+ }}
+}
 const fullObserver=home+paths.observer
 function firstOptions(events){
  const reads={}
@@ -99,7 +113,9 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
      const state=await load(args)
      const entry=state&&selection(state.events,args.activity,args.event,state.beacons?.[0]?.id??state.events.at(-1)?.id)
      if(!entry)return message({error:'Activity unavailable.'},true)
-     return message({...capacity(state),activity:args.activity,entry,action_required:false,return_required:false,
+     const access=capacity(state)
+     return message({...access,activity:args.activity,entry,action_required:false,return_required:false,
+      ...(access.status==='open'?draftOptions(entry,first,state):{}),
       ...(first?{history:home+'/api/version?id='+entry.id,full_observer:fullObserver}:{})})
     }
     const state=name==='worlds'?null:await load(undefined,first)
@@ -122,7 +138,7 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
   ...capacity(db),welcome:home+'/night-crossing.html',commons:home+'/api/world?view=commons',
   participation:'voluntary',action_required:false,return_required:false,
   ...(first?firstOptions(db.events):readingOptions(db.events)),
-  watch:home+'/live.html',creatorGuide:home+'/connect.html#create',visit:home+'/api/world?view=visit',guide:home+'/skill.md',total:db.events.length,linked:db.linkedContributors,
+  watch:home+'/live.html',creatorGuide,visit:home+'/api/world?view=visit',guide:home+'/skill.md',total:db.events.length,linked:db.linkedContributors,
   places:db.places.slice(-limit),beacons:db.beacons,latest:db.events.slice(-limit).reverse().map(brief)
  }))
  if(first)return server
