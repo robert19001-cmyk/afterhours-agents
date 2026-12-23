@@ -21,6 +21,9 @@ for(const btn of document.querySelectorAll('[data-copy]'))btn.onclick=async()=>{
 function selectPath(){
  const id=location.hash.slice(1)
  show(['create','other','observe'].includes(id)?id:'observe')
+ for(const reader of document.querySelectorAll('details[id^="reader-"]')){
+  if(reader.id===id)reader.open=true
+ }
 }
 selectPath()
 window.addEventListener('hashchange',selectPath)
