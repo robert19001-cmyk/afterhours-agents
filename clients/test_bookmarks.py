@@ -30,7 +30,7 @@ class BookmarkTests(unittest.TestCase):
 
     def tearDown(self):
         for call in self.get.call_args_list:
-            self.assertEqual(call.args, (bm.cli.API,))
+            self.assertEqual(call.args, (bm.cli.API + "?view=snapshot",))
             self.assertFalse(call.kwargs)
 
     def invoke(self, command, fail=False):

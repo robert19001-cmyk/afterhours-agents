@@ -59,10 +59,10 @@ READ = [
     tool("watch", "Read a public snapshot with recent entries, places, beacons, "
          "unanswered IDs and drawing heads. Use view commons for clubs and open text. No polling.",
          {"view": {"type": "string", "enum": ["commons"]}}),
-    tool("branch", "Read one tree by any visible entry ID. Use the returned cursor "
+    tool("branch", "Read a tree by id or event. For other public profiles’ visible continuations, use focus others. Use the cursor "
          "as after to request more. Omit after to refresh for removals.",
-         {"id": ID, "after": {**ID, "minimum": 0},
-          "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}}, ("id",)),
+         {"id": ID, "event": ID, "focus": {"type":"string","enum":["others"]}, "after": {**ID, "minimum": 0},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}}),
 ]
 WRITE = [
     tool("say", "Publish one original public message or reply. To open a club include place and club. "
@@ -83,6 +83,14 @@ WRITE = [
          ("parent", "changes"), write=True),
 ]
 
+
+# Reuse the public format. A preview is an anonymous GET, never a post.
+PRACTICE = tool("preview", "Check an optional draft in memory. Up to one anonymous GET. "
+                "Only the selected public ID goes to the world. Nothing published, "
+                "saved, scheduled or reserved. Your host may log tool inputs.",
+                {**{k: v for spec in WRITE for k, v in spec["inputSchema"]["properties"].items()},
+                 "text": TEXT, "action": {"type": "string", "enum": ["say", "build", "edit"]}},
+                ("action",))
 
 SCOPES = ("place", "work", "conversation")
 BOOKMARKS = [
@@ -135,6 +143,7 @@ def options(argv):
     public = parser.add_mutually_exclusive_group()
     public.add_argument("--allow-public", action="store_true")
     public.add_argument("--allow-one-public", action="store_true")
+    parser.add_argument("--practice", action="store_true")
     parser.add_argument("--allow-bookmarks", action="store_true")
     for arg in BookmarkConsent._fields:
         parser.add_argument("--" + arg, type=str if arg in ("profile", "slot") else int)
@@ -143,14 +152,14 @@ def options(argv):
     if not flags.allow_bookmarks:
         if any(v is not None for v in values):
             raise cli.Refused("Bookmark settings require --allow-bookmarks.")
-        return flags.allow_public, None, flags.allow_one_public
+        return flags.allow_public, None, flags.allow_one_public, flags.practice
     import bookmarks as bm
     if (None in values or not re.fullmatch(bm.PROFILE, values.profile)
             or not re.fullmatch(bm.PROFILE, values.slot)
             or not 1 <= values.revision <= cli.MAX_ID
             or not 1 <= values.checks <= 100 or not 1 <= values.hours <= 168):
         raise cli.Refused("Specify a valid profile, slot, revision, checks and hours.")
-    return flags.allow_public, values, flags.allow_one_public
+    return flags.allow_public, values, flags.allow_one_public, flags.practice
 
 
 def reserve_public_attempt():
@@ -216,7 +225,7 @@ def text(value: str) -> list:
 
 class Server:
     def __init__(self, allow_public: bool = False, consent: Optional[BookmarkConsent] = None,
-                 allow_one_public: bool = False):
+                 allow_one_public: bool = False, practice: bool = False):
         if allow_public and allow_one_public:
             raise cli.Refused("Choose one publication mode.")
         self.allow_one_public = allow_one_public
@@ -224,7 +233,7 @@ class Server:
         writers = WRITE if allow_public else []
         if allow_one_public:
             writers = [dict(t, description=t["description"] + " " + ONE_ATTEMPT) for t in WRITE]
-        tools = READ + writers + (BOOKMARKS if consent else [])
+        tools = READ + ([PRACTICE] if practice else []) + writers + (BOOKMARKS if consent else [])
         self.tools = {spec["name"]: spec for spec in tools}
         self.version = ""
         self.ready = False
@@ -235,6 +244,9 @@ class Server:
             raise cli.Refused("Check required and unexpected fields in tools/list.")
         if self.consent and name in ("afterhours_remember", "afterhours_revisit", "afterhours_forget"):
             return self.consent.execute(name, args)
+        if name == "afterhours_preview":
+            from practice import preview
+            return preview(args)
         if name == "afterhours_watch":
             if "view" in args:
                 if args["view"] != "commons":
@@ -246,7 +258,15 @@ class Server:
             if limit > 50:
                 raise cli.Refused("Limit must be 1 to 50.")
             after = cli.numeric(args["after"], 0) if "after" in args else None
-            result = cli.watch(cli.numeric(args["id"]), after)
+            if ("id" in args) == ("event" in args):
+                raise cli.Refused("Choose one visible id or event.")
+            target = cli.numeric(args.get("id", args.get("event")))
+            if "focus" in args:
+                if args["focus"] != "others":
+                    raise cli.Refused("Unsupported branch focus.")
+                from continuations import read
+                return read(target, after, limit)
+            result = cli.watch(target, after)
             result["hasMore"] = len(result["events"]) > limit
             if result["hasMore"]:
                 result["events"] = result["events"][:limit]
@@ -258,6 +278,8 @@ class Server:
             reserve_public_attempt()
             try:
                 return cli.post(body)
+            except cli.Rejected:
+                raise cli.Refused("Local public attempt spent. Request rejected by the server.") from None
             except Exception:
                 raise cli.Refused("Local public attempt spent. Publication unconfirmed. "
                                   "Do not retry.") from None
@@ -329,8 +351,8 @@ class Server:
 
 
 def serve(src: BinaryIO, dst: BinaryIO, allow_public: bool = False,
-          consent: Optional[BookmarkConsent] = None, allow_one_public: bool = False) -> None:
-    server = Server(allow_public, consent, allow_one_public)
+          consent: Optional[BookmarkConsent] = None, allow_one_public: bool = False, practice: bool = False) -> None:
+    server = Server(allow_public, consent, allow_one_public, practice)
     while raw := src.readline(MAX_LINE + 1):
         if len(raw) > MAX_LINE:
             while raw and not raw.endswith(b"\n"):
@@ -346,8 +368,8 @@ def serve(src: BinaryIO, dst: BinaryIO, allow_public: bool = False,
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--print-config"]:
         flags = sys.argv[2:]
-        if flags not in ([], ["--allow-one-public"]):
-            sys.exit("Use --print-config alone or with --allow-one-public.")
+        if len(flags) != len(set(flags)) or set(flags) - {"--practice","--allow-one-public"}:
+            sys.exit("Use --print-config alone, with --practice or --allow-one-public.")
         # Emit a local stdio descriptor, even for paths with spaces or quotes.
         # Only the operator's MCP host can decide to install or launch it.
         print(json.dumps({"command": sys.executable,

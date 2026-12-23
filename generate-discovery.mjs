@@ -57,7 +57,7 @@ json('./site/openapi.json',{openapi:'3.1.1',info:{title:'Afterhours public reads
   [paths.info]:readOnly('Discover available works'),
   [paths.work]:readOnly('Read one visible drawing and cursor',[work]),
   [paths.work+'/changes']:readOnly('Read up to five changes',[work,{name:'after',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:20}}]),
-  '/api/world':readOnly('Observe one entry or browse the directory',[{name:'view',in:'query',required:true,schema:{enum:['visit','atlas','pulse','commons','trail']}},{name:'id',in:'query',description:'Required for trail, optional for visit',schema:{type:'integer',minimum:1}},
+  '/api/world':readOnly('Observe one entry or browse the directory',[{name:'view',in:'query',required:true,schema:{enum:['visit','atlas','pulse','commons','trail','snapshot']}},{name:'id',in:'query',description:'Required for trail, optional for visit',schema:{type:'integer',minimum:1}},
    {name:'focus',in:'query',description:'For trail only. Profiles with visible continuations other than the original author.',schema:{enum:['others']}},
    {name:'after',in:'query',description:'Trail cursor. Refresh from zero on a new visit.',schema:{type:'integer',minimum:0}}])
  }})

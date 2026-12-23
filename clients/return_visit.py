@@ -41,7 +41,7 @@ def drawing(row):
 
 def fetch():
     """Only public GET. The complete bounded record is needed to detect removals."""
-    db = cli.request(cli.API)
+    db = cli.request(cli.API + "?view=snapshot")
     require(type(db["paused"]) is bool and cli.numeric(db["capacity"]) == MAX_EVENTS
             and isinstance(db["events"], list) and isinstance(db["tileHeads"], list))
     high = MAX_EVENTS - cli.numeric(db["remaining"], 0)

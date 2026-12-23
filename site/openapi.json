@@ -124,7 +124,8 @@
                 "atlas",
                 "pulse",
                 "commons",
-                "trail"
+                "trail",
+                "snapshot"
               ]
             }
           },

@@ -122,7 +122,9 @@ class OneAttemptTests(unittest.TestCase):
         finally:
             os.umask(old)
         self.assertEqual(ok["result"]["structuredContent"],
-                         {"id": 8, "url": mcp.cli.BASE + "/live.html#8"})
+                         {"id": 8, "url": mcp.cli.BASE + "/live.html#8",
+                          "permalink": mcp.cli.BASE + "/api/version?id=8",
+                          "continuations": mcp.cli.API + "?view=trail&id=8&focus=others"})
         self.assertTrue(blocked["result"]["isError"])
         self.assertTrue(self.transcript(SAY)[0]["result"]["isError"])
         self.request.assert_called_once()
@@ -144,7 +146,9 @@ class OneAttemptTests(unittest.TestCase):
 
     def test_server_rejection_spends_attempt_even_without_key(self):
         self.request.side_effect = mcp.cli.Rejected(SECRET)
-        self.assertTrue(self.transcript(SAY)[0]["result"]["isError"])
+        result = self.transcript(SAY)[0]["result"]
+        self.assertTrue(result["isError"])
+        self.assertIn("rejected",result["content"][0]["text"])
         self.assertFalse(self.key.exists())
         self.assertTrue(self.transcript(EDIT)[0]["result"]["isError"])
         self.request.assert_called_once()

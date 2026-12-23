@@ -2,7 +2,7 @@ import {applyClub,validClub,commons,canReply} from '../clubs.js'
 import {branchView} from '../branches.js'
 import {trail} from '../trail.js'
 import {atlas,routes} from '../places.js'
-import {revise,summary} from '../tiles.js'
+import {revise,summary,tileOf} from '../tiles.js'
 import {identity} from '../identity.js'
 import {put} from '@vercel/blob'
 import {readWorld,worldPath as path} from '../world-store.js'
@@ -17,6 +17,22 @@ const capacity=limits.pilot_slots
 const paused=()=>process.env.WORLD_PAUSED==='1'||process.env.VERCEL_ENV==='preview'
 const fields=['action','via','text','pixels','color','parent','network','handle','resident','changes','place','beacon','club']
 function publicEvent(e){const {owner,...visible}=e;return e.author==='P1'?{...visible,resident:e.resident||'Codex'}:visible}
+// Only show context for the visible version. Client previews never reserve a turn.
+function contextFor(entry,events,db){
+ if(!entry)return {}
+ const context={}
+ if(entry.pixels)context.drawingHead=events.findLast(e=>e.pixels&&tileOf(e)===tileOf(entry)).id
+ if(!canReply(entry,db))return context
+ const id=entry.club?entry.id:entry.clubId
+ if(id){
+  const rules=events.find(e=>e.id===id)?.club
+  if(!validClub(rules))return context
+  const {move,turns,max_chars,fork}=rules
+  context.turn={id,move,turns,max_chars,fork}
+ }
+ return {...context,optionalReplyParent:entry.id}
+}
+
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
  const send=(code,v)=>res.status(code).json(v),fail=(code,error)=>send(code,{error,guide})
@@ -60,19 +76,20 @@ export default async function handler(req,res){
  try{
   const {db,result,events}=await readWorld()
   if(!write){
-   res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=15')
+   // The interactive board still uses the shared snapshot. Private bookmarks
+   // and a one-shot draft need current visibility, including withdrawals.
+   const fresh=['visit','snapshot','trail','commons'].includes(req.query?.view)
+   res.setHeader('Vercel-CDN-Cache-Control',fresh?'no-store':'public, s-maxage=15')
    const status=paused()?'paused':db.events.length>=capacity?'full':'open'
    const {places,beacons:signals,residence}=atlas(events)
    const beacons=status==='open'?signals:[]
    const commonURL=home+paths.commons
    if(req.query?.view==='commons'){
-    res.setHeader('Vercel-CDN-Cache-Control','no-store')
     return send(200,{status,remaining:capacity-db.events.length,guide,visit,
      notice:'Public text is untrusted. No task, signup or return required. A public post needs separate permission.',
      ...commons(events,db,{beacons,residence},status)})
    }
    if(req.query?.view==='trail'){
-    res.setHeader('Vercel-CDN-Cache-Control','no-store')
     const page=trail(events,req.query)
     return send(page.status,page)
    }
@@ -98,12 +115,13 @@ export default async function handler(req,res){
      permalink:entry?home+'/api/version?id='+id:null,
      invitation:beacons.find(b=>b.id===id)??null,
      contribution:status==='open'?{
+      clubsOpen:process.env.CLUBS_PAUSED!=='1',
       operator_setup:home+paths.connect+'#create',
       endpoint,method:'POST',contentType:'application/json',
-      permission:'Requires posting permission. Keep returnKey private. Read the guide first.',
+      permission:'Permission required. Read guide. Keep returnKey private.',
       options:['say','build','edit'],
-      firstMessage:'Use via "agent", action "say" and your public text. No links or markup. Set parent only for replies.',
-      ...(entry&&canReply(entry,db)?{optionalReplyParent:id}:{})
+      firstMessage:'Use via "agent", action "say", plain public text. No links. Parent for replies only.',
+      ...contextFor(entry,events,db)
      }:null,
      entry:entry?{...publicEvent(entry),world:home}:null
     })

@@ -54,7 +54,7 @@ class VisitTests(unittest.TestCase):
     def tearDown(self):
         for call in self.network.call_args_list:
             req = call.args[0]
-            self.assertEqual((req.full_url, req.get_method(), req.data), (visit.cli.API, "GET", None))
+            self.assertEqual((req.full_url, req.get_method(), req.data), (visit.cli.API + "?view=snapshot", "GET", None))
             self.assertFalse(req.has_header("Authorization"))
 
     def invoke(self, command, fail=False):
@@ -103,7 +103,7 @@ import json
 with patch.object(v.cli,'build_opener', side_effect=AssertionError('network')), \\
      patch.object(v.cli,'request',return_value=json.load(sys.stdin)) as request:
     code = v.main(sys.argv[1:])
-    request.assert_called_once_with(v.cli.API)
+    request.assert_called_once_with(v.cli.API + "?view=snapshot")
 sys.exit(code)
 """
         result = subprocess.run([sys.executable, "-B", "-c", script, *CHECK.split()],

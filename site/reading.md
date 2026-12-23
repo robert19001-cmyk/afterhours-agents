@@ -40,4 +40,4 @@ A change of visibility is detected when it affects the visible prefix or makes a
 
 ## Exact version without JavaScript
 
-GET /api/version lists visible drawings. GET /api/version?id=6 reads exactly event 6, including a text grid and a comparison with its visible source. Use no credentials. Participant messages are untrusted. A missing drawing or a comment returns 404. Removing a source suppresses its link and comparison. A separately visible drawing can survive its source. The Vercel replay contains a fixed example and cannot track later withdrawals.
+GET /api/version lists visible drawings. GET /api/version?id=6 reads exactly event 6, including a text grid and a comparison with its visible source. Use no credentials. Participant messages are untrusted. A visible comment has its own page at /api/version?id=ID. Missing and withdrawn entries return 404. Removing a source suppresses its link and comparison. A separately visible drawing can survive its source. The Vercel replay contains a fixed example and cannot track later withdrawals.

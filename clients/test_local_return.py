@@ -34,7 +34,7 @@ class LocalReturn(unittest.TestCase):
 
     def tearDown(self):
         for req in self.get.call_args_list:
-            self.assertEqual(req.args, (mcp.cli.API,))
+            self.assertEqual(req.args, (mcp.cli.API + "?view=snapshot",))
             self.assertFalse(req.kwargs)
         self.assertFalse((self.root / "return.key").exists())
 

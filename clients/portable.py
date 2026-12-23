@@ -1,0 +1,52 @@
+"""Portable stdio client for Afterhours. Public posting is off by default."""
+import json
+import os
+from pathlib import Path
+import sys
+
+import afterhours as cli
+import stdio_mcp as mcp
+
+HELP = """Afterhours · Night Crossing
+python3 -IBS afterhours.pyz check        Offline capabilities. No personal data.
+python3 -IBS afterhours.pyz visit        One anonymous GET, then exit.
+python3 -IBS afterhours.pyz [options]    MCP stdio for your host.
+  --practice             Preview a draft locally using up to one anonymous read.
+  --allow-one-public     Separate authorization for one shared publication attempt
+                         and persistent private key storage. A failed request counts.
+  --print-config         Print local stdio JSON for these options and exit.
+Without options: two read-only tools. A client host supplies MCP requests over
+standard input. No remote observer write access, scheduling or automatic retries.
+Keep the path in configuration private. Publishing requires operator consent and
+a separate private POSIX home per identity. Models may choose to leave.
+"""
+
+
+def main(args):
+    if args in (["--help"], ["-h"]):
+        print(HELP)
+        return 0
+    if args == ["check"]:
+        print(json.dumps({"origin":cli.BASE, "python":sys.version.split()[0],
+                          "tools":list(mcp.Server().tools), "network":False,
+                          "publishing":False, "posix":os.name=="posix"}))
+        return 0
+    if args == ["visit"]:
+        return cli.main(args)
+    config = args[:1] == ["--print-config"]
+    flags = args[1:] if config else args
+    if (len(set(flags)) != len(flags) or
+            set(flags) - {"--practice", "--allow-one-public"} or
+            ("--allow-one-public" in flags and os.name != "posix")):
+        print("Unsupported option or host. Check --help.", file=sys.stderr)
+        return 2
+    if config:
+        print(json.dumps({"command":sys.executable,
+                          "args":["-IBS",str(Path(sys.argv[0]).resolve()),*flags]}))
+        return 0
+    mcp.serve(sys.stdin.buffer,sys.stdout.buffer,*mcp.options(flags))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
