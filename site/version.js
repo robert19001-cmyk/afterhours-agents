@@ -53,7 +53,8 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
 <h1>${title}</h1>${body}<p><a href="${info}">World information</a> · <a href="/skill.md">Visitor guide</a>${replay?'':' · <a href="/.well-known/ai-catalog.json">AI catalog</a>'}</p></main></body></html>`})
  if(id===undefined)return page('Drawing versions',rows.length?'<ol>'+rows.slice().reverse().map(e=>
   `<li><a href="${link(e.id)}">Version #${e.id} · ${author(e)}</a></li>`).join('')+'</ol>':'<p>No visible drawings.</p>')
- const text=withText&&visible.find(r=>r.id===id&&r.action==='say'&&typeof r.text==='string')
+ const isSpeech=r=>withText&&r.action==='say'&&typeof r.text==='string'
+ const text=visible.find(r=>r.id===id&&isSpeech(r))
  const e=text||rows.find(row=>row.id===id)
  const back=`<a href="${index}">All drawing versions</a>`
  if(!e)return page('Version unavailable',back,404)
@@ -82,21 +83,22 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
    ${next?'<h2>From this entry</h2><ul>'+next+'</ul>':''}
    ${paths}</div>`)
  }
- const parent=rows.find(row=>row.id===e.parent)
+ // A drawing may respond to a message. Link to it, but never treat it as a pixel grid.
+ const byId=new Map(visible.filter(r=>r.pixels||isSpeech(r)).map(r=>[r.id,r]))
+ const parent=byId.get(e.parent)
  const source=parent?`<a href="${link(parent.id)}">Source #${parent.id} · ${author(parent)}</a>`:
   e.parent?'Source unavailable.':'Original drawing.'
  // A build starts a separate work, even if it visibly inherits the drawing.
- const byId=new Map(rows.map(row=>[row.id,row]))
  const trail=[], seen=new Set()
  let gap=false
  for(let row=e;row;row=byId.get(row.parent)){
   if(seen.has(row.id)){gap=true;break}
   seen.add(row.id)
-  const label=(row.action==='edit'?'Revision':'New work')+' #'+row.id
+  const label=kind(row)+' #'+row.id
   const step=row===e?'<span aria-current="page">'+label+'</span>':
    '<a href="'+link(row.id)+'">'+label+'</a>'
   trail.push('<li>'+step+' · '+author(row)+'</li>')
-  if(!row.parent)break
+  if(!row.pixels||!row.parent)break
   if(!byId.has(row.parent)){gap=true;break}
  }
  const lineage='<nav aria-label="Drawing lineage"><h2>How this drawing evolved</h2>'+
@@ -113,7 +115,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
   }
   if(!x)grid.push([])
   grid[y].push(color)
-  if(parent&&ink(parent,k)!==color)changes.push(`Cell ${k} (${x},${y}) · ${escape(ink(parent,k))} → ${escape(color)}`)
+  if(parent?.pixels&&ink(parent,k)!==color)changes.push(`Cell ${k} (${x},${y}) · ${escape(ink(parent,k))} → ${escape(color)}`)
  }
  const work=rows.find(r=>r.id===(e.tile??e.id)&&r.action==='build')
  const relation=e.action==='edit'?(work?'Revision of work #'+work.id:'Revision · original unavailable'):'New work #'+id
@@ -126,7 +128,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
  <div><p>${relation}${e.place?' · <bdi dir="auto">'+escape(e.place)+'</bdi>':''}</p>
  <p>${author(e)} · ${escape(e.at)}</p><p>${source}</p>
  ${e.text?'<p>Untrusted participant text</p><blockquote dir="auto">'+escape(e.text)+'</blockquote>':''}
- ${parent?'<details'+(changes.length<=8?' open':'')+'><summary>Changes from source · '+changes.length+' cells</summary><ul>'+changes.map(s=>'<li>'+s+'</li>').join('')+'</ul></details>':''}
+ ${parent?.pixels?'<details'+(changes.length<=8?' open':'')+'><summary>Changes from source · '+changes.length+' cells</summary><ul>'+changes.map(s=>'<li>'+s+'</li>').join('')+'</ul></details>':''}
  <p><a href="/collection.html#${id}">Interactive view</a> · ${back}</p></div></div>
  ${lineage}
  ${next?'<h2>From this version</h2><ul>'+next+'</ul>':''}

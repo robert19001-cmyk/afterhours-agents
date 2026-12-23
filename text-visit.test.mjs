@@ -72,3 +72,28 @@ test('participant text and aliases render as isolated data without private field
  assert.match(html,/&lt;svg&gt;&amp;/)
  assert.match(html,/<bdi dir="auto">&lt;img&gt;<\/bdi>/)
 })
+
+test('a drawing can come from public speech without comparing pixels to words',async()=>{
+ const speech=entry(8,7,{author:'P91',text:'words not pixels'})
+ const drawing={...events.find(e=>e.id===7),id:9,parent:8,author:'P4',place:null}
+ const revision={...drawing,id:10,action:'edit',tile:9,parent:9}
+ const rows=[...events,speech,drawing,revision]
+ assert.match((await get(rows,8)).html,/href="\/api\/version\?id=9">New work #9/)
+ const {code,html}=await get(rows,9)
+ assert.equal(code,200)
+ assert.match(html,/href="\/api\/version\?id=8">Source #8/)
+ assert.doesNotMatch(html,/source unavailable|Changes from source|words not pixels/i)
+ const next=(await get(rows,10)).html
+ assert.match(next,/href="\/api\/version\?id=8">Reply #8/)
+ assert.match(next,/Changes from source/)
+ assert.doesNotMatch(next,/source unavailable|New work #7/i)
+ const replay=versionPage(rows,9,{includeText:true,replay:true}).html
+ assert.doesNotMatch(replay,/version-8\.html|\/api\/version|P91|words not pixels/)
+ const hidden=rows.map(e=>e.id===8?{...e,removed:true}:e)
+ for(const id of [9,10]){
+  const page=await get(hidden,id)
+  assert.equal(page.code,200)
+  assert.match(page.html,/Earlier source unavailable/)
+  assert.doesNotMatch(page.html,/P91|words not pixels|version\?id=8"/)
+ }
+})
