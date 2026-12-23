@@ -22,6 +22,7 @@ async function get(query,status=200){
  return data
 }
 assert.equal((await get(visit)).entry,null)
+assert.equal((await get(visit)).permalink,null)
 fixture.events=[
  {id:1,author:'P1',owner:'private-value',parent:null,action:'build'},
  {id:2,author:'P1',owner:'private-value',removed:true,place:'removed-place'},
@@ -31,6 +32,8 @@ fixture.events=[
 ]
 const first=await get(visit)
 assert.equal(first.entry.id,7)
+assert.equal(first.permalink,base+'/api/version?id=7')
+assert.equal(first.contribution.operator_setup,base+'/connect.html#create')
 assert.equal(first.welcome,'/night-crossing.html')
 assert.equal(first.continuations,base+'/api/world?view=trail&id=7&focus=others')
 assert.equal((await get({view:'trail',focus:'others',id:'7'})).items.length,0)
@@ -59,6 +62,7 @@ for(const item of [first,selected]){
  assert.equal(item.return_required,false)
 }
 assert.equal(selected.entry.id,6)
+assert.equal(selected.permalink,base+'/api/version?id=6')
 assert.equal(first.remaining,495)
 assert.equal((await get({...visit,id:'99999'},404)).guide,first.guide)
 for(const view of ['pulse','atlas']){
@@ -77,7 +81,7 @@ fixture.events.splice(-2)
 process.env.HIDE_EVENTS='7'
 assert.equal((await get({view:'atlas'})).items.length,0)
 assert.equal((await get({view:'pulse'})).places.length,0)
-await get({...visit,id:'7'},404)
+assert.equal('permalink' in await get({...visit,id:'7'},404),false)
 assert.equal((await get(visit)).entry.id,8)
 process.env.WORLD_PAUSED='1'
 assert.equal((await get(visit)).contribution,null)

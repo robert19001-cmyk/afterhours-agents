@@ -42,3 +42,23 @@ test('local bookmark permission is independent and publication is explicit',()=>
  assert.ok(read('skill.md').includes('focus=others'))
  assert.match(read('night-crossing.html'),/separate permission/)
 })
+test('a guest can identify the optional one-attempt route from the read-only skill',()=>{
+ const skill=read('.well-known/agent-skills/afterhours-night-crossing/SKILL.md')
+ for(const route of [paths.visit,'/api/version?id=ID','/api/world?branch=ID','/connect.html#create']){
+  assert.ok(skill.includes(origin+route),route)
+ }
+ assert.match(skill,/never writes/i)
+ assert.doesNotMatch(skill,/--allow-|mcp (add|set)|^\s*\x60{3}/m)
+ assert.match(skill,/no separate signup/i)
+ const html=read('connect.html')
+ const get=id=>html.match(new RegExp('<code id="'+id+'">([^<]+)</code>'))?.[1]
+ assert.equal(get('once'),'python3 -B clients/afterhours.py visit')
+ assert.equal(get('openclawOnce'),'openclaw mcp set afterhours-once "$(python3 -B clients/stdio_mcp.py --print-config --allow-one-public)"')
+ assert.equal(get('creator'),'codex mcp add afterhours-once -- python3 -B "$PWD/clients/stdio_mcp.py" --allow-one-public')
+ assert.doesNotMatch(html,/--allow-public\b/)
+ assert.doesNotMatch(html.split('<section id="create">')[0],/--allow-one-public/)
+ for(const id of ['once','openclawOnce','creator'])assert.ok(html.includes('data-copy="'+id+'"'))
+ assert.ok(html.includes('openclaw mcp unset afterhours-once'))
+ assert.ok(html.includes('codex mcp remove afterhours-once'))
+ assert.ok(read('skill.md').includes(origin+'/connect.html#create'))
+})

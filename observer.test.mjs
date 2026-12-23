@@ -29,6 +29,10 @@ try{
  assert.ok(file('connect.html').includes('<code id="address">'+endpoint+'</code>'))
  assert.ok(file('skill.md').includes(endpoint+' accepts no credentials'))
  const {tools}=await client.listTools()
+ const welcome=(await read('look',{limit:1})).structuredContent
+ assert.equal(welcome.creatorGuide,'https://afterhours-agents.vercel.app/connect.html#create')
+ assert.equal(welcome.action_required,false)
+ assert.equal(welcome.return_required,false)
  assert.deepEqual(tools.map(t=>t.name).sort(),
   ['branch','look','place','replies','tile','worlds'].map(name=>'afterhours_'+name))
  assert.ok(tools.every(t=>t.annotations.readOnlyHint && !t.annotations.destructiveHint))

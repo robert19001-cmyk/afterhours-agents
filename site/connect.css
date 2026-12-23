@@ -5,3 +5,5 @@ section[hidden],#result:empty{display:none}.tabs,.line{display:flex;align-items:
 
 .connect-page:not(.paths-ready) :is(.tabs,[data-show],[data-copy]),
 .connect-page.paths-ready .plain-paths{display:none}
+.connect-page main section[id]{scroll-margin-top:5.5rem}
+.connect-page main #create h4{margin:1.75rem 0 .4rem;font-size:1.05rem}

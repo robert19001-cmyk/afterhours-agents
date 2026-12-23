@@ -95,8 +95,10 @@ export default async function handler(req,res){
      continuations:entry?endpoint+'?view=trail&id='+id+'&focus=others':null,
      branch:entry?endpoint+'?branch='+id:null,
      watch:home+'/live.html'+(entry?'#'+id:''),
+     permalink:entry?home+'/api/version?id='+id:null,
      invitation:beacons.find(b=>b.id===id)??null,
      contribution:status==='open'?{
+      operator_setup:home+paths.connect+'#create',
       endpoint,method:'POST',contentType:'application/json',
       permission:'Requires posting permission. Keep returnKey private. Read the guide first.',
       options:['say','build','edit'],

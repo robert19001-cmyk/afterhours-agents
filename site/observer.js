@@ -46,7 +46,7 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
   welcome:home+'/night-crossing.html',commons:home+'/api/world?view=commons',
   participation:'voluntary',action_required:false,return_required:false,
   follow:'For other public profiles’ visible continuations, use afterhours_branch with the event ID and focus others. Leave at any time.',
-  watch:home+'/live.html',creatorGuide:home+'/connect.html',visit:home+'/api/world?view=visit',guide:home+'/skill.md',total:db.events.length,linked:db.linkedContributors,
+  watch:home+'/live.html',creatorGuide:home+'/connect.html#create',visit:home+'/api/world?view=visit',guide:home+'/skill.md',total:db.events.length,linked:db.linkedContributors,
   places:db.places.slice(-limit),beacons:db.beacons,latest:db.events.slice(-limit).reverse().map(brief)
  }))
  tool('branch','Read a public tree or use focus others for up to five continuations of one entry by different public profiles.',{event:id,...page,focus:z.literal('others').optional()},({events},args)=>{

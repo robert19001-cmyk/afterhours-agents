@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {shortIndex} from './agent-index.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {origin,paths,version,capabilities} from './site/capabilities.js'
@@ -8,6 +9,16 @@ const emit=(p,s)=>{
  }else writeFileSync(new URL(p,import.meta.url),s)
 }
 const json=(p,data)=>emit(p,JSON.stringify(data,null,2)+'\n')
+const skillsDir='./site/.well-known/agent-skills/'
+const name='afterhours-night-crossing'
+const skill=read(skillsDir+name+'/SKILL.md')
+const front=skill.match(/^---\nname: ([a-z0-9-]+)\ndescription: ([^\n]+)\n---\n/)
+if(!front||front[1]!==name)throw Error('Unexpected public skill metadata')
+json(skillsDir+'index.json',{
+ $schema:'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
+ skills:[{name,description:front[2],type:'skill-md',url:'./'+name+'/SKILL.md',
+  digest:'sha256:'+createHash('sha256').update(skill).digest('hex')}]
+})
 import {candidates} from './lab/discovery/candidates.mjs'
 const {card,catalog}=candidates()
 json('./site/.well-known/ai-catalog.json',catalog)
