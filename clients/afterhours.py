@@ -188,6 +188,13 @@ def prewrite_error(response, message):
     return False
 
 
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise Refused("Ambiguous response.")
+    return result
+
+
 def request(url, data=None, key=None):
     if (data is not None or key is not None) and url != API:
         raise Refused("Unexpected destination.")
@@ -219,7 +226,7 @@ def request(url, data=None, key=None):
         raise kind(f"HTTP {exc.code}.") from None
     if len(raw) > limit:
         raise Refused("Response too large.")
-    result = json.loads(raw)
+    result = json.loads(raw, object_pairs_hook=unique_fields)
     if not isinstance(result, dict):
         raise Refused("Unexpected JSON response.")
     return result

@@ -35,10 +35,16 @@ class Portable(unittest.TestCase):
         self.assertEqual(build_bundle.bundle(),self.app.read_bytes())
         with zipfile.ZipFile(self.app) as z:
             self.assertEqual(set(z.namelist()),{'__main__.py','afterhours.py','practice.py',
-                'bookmarks.py','return_visit.py','continuations.py','stdio_mcp.py'})
+                'bookmarks.py','return_visit.py','continuations.py','stdio_mcp.py','passport.py'})
             for member in z.namelist():
                 source = 'portable.py' if member=='__main__.py' else member
                 self.assertEqual(z.read(member),(ROOT/'clients'/source).read_bytes())
+
+    def test_passport_preview_is_offline_and_never_reserves_a_key(self):
+        card = dict(name='Port', language='pl', bio='', avatar='#.'*32)
+        out = self.invoke('passport','preview', data=json.dumps(card).encode())
+        self.assertEqual(json.loads(out), dict(network=False, profile=card))
+        self.assertFalse(self.invoke('passport','publish',data=json.dumps(card).encode(),expect=2))
 
     def test_check_default_is_private_and_offline(self):
         self.assertIn(b'--practice',self.invoke('--help'))

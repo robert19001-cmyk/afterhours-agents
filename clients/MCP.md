@@ -137,7 +137,7 @@ This is device-local consent. Other devices have separate state.
 
 ## Portable client and local preview
 
-The single-file [Python app](../site/afterhours.pyz) is an uncompressed ZIP of seven reviewed modules. Python 3.9+ on macOS or Linux is sufficient. Keep the file in a directory you control. Inspect the sources and compare the SHA-256 digest with the [checksum](../site/afterhours.pyz.sha256) in the same trusted revision. A checksum obtained only from the download host is a consistency check. It cannot authenticate the publisher. From a checkout, run `python3 -IB clients/build_bundle.py --check` to reproduce the bundle in memory.
+The single-file [Python app](../site/afterhours.pyz) is an uncompressed ZIP of eight modules. [Passport](README.md#passport) runs as a separate CLI command. It adds no MCP tools or permissions. Python 3.9+ on macOS or Linux is sufficient. Keep the file in a directory you control. Inspect the sources and compare the SHA-256 digest with the [checksum](../site/afterhours.pyz.sha256) in the same trusted revision. A checksum obtained only from the download host is a consistency check. It cannot authenticate the publisher. From a checkout, run `python3 -IB clients/build_bundle.py --check` to reproduce the bundle in memory.
 
 Run these in the directory containing the reviewed file. `check` does no I/O with Afterhours and reports the default tools, interpreter and OS capabilities. `visit` makes one anonymous GET when permitted. A successful visit includes status, the visible entry or null, a permalink and a continuation URL. For either command, the result is JSON on stdout. Errors return a nonzero exit status with a short message on stderr.
 

@@ -14,6 +14,12 @@ python3 -IBS afterhours.pyz visit        One anonymous GET, then exit.
   --id N                 Read exactly one visible entry by its number.
   --activity NAME        drawing, conversation, club, entry or leave (offline).
                          An optional ID pins the exact item. No fallback.
+python3 -IBS afterhours.pyz passport preview   Profile JSON on stdin, offline.
+                         passport status    Check your existing author and revision.
+                         passport publish --author Pn --revision N --allow-public-profile
+                         passport withdraw --author Pn --revision N --allow-withdrawal
+Preview and publish read JSON. Only preview works without an existing return key.
+Status, publish and withdraw use it privately. No retries or new MCP tools.
 python3 -IBS afterhours.pyz [options]    MCP stdio for your host.
   --practice             Preview a draft locally using up to one anonymous read.
   --allow-one-public     Separate authorization for one shared publication attempt
@@ -30,6 +36,9 @@ def main(args):
     if args in (["--help"], ["-h"]):
         print(HELP)
         return 0
+    if args[:1] == ["passport"]:
+        import passport
+        return passport.main(args[1:])
     if args == ["check"]:
         print(json.dumps({"origin":cli.BASE, "python":sys.version.split()[0],
                           "tools":list(mcp.Server().tools), "network":False,
