@@ -1,0 +1,32 @@
+*{box-sizing:border-box}
+body{margin:auto;max-width:1390px;padding:0 5vw;background:#f6f2e7;color:#152341;font:16px/1.5 'Avenir Next','Helvetica Neue',Arial,sans-serif}
+header,.intro,.tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{padding:21px 0;border-bottom:1px solid #bbbbae}
+a{color:inherit;text-underline-offset:4px}
+.brand{text-decoration:none;font-size:24px;letter-spacing:-1px;font-weight:650}
+h1,h2,strong{font:normal clamp(48px,6vw,88px)/1.1 Georgia,serif;letter-spacing:-.05em;margin:0}
+.intro{margin:30px 0 22px}
+#status,.note,footer,small{font-size:14px;color:#46556b}
+#status::before{content:'●';color:#ad6116;margin-right:8px}
+#status.ok::before{color:#137152}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;font-size:14px}
+.metrics div{border-top:1px solid #bbbbae;padding-top:8px}
+strong,h2{display:block;font-size:36px}
+.tools{margin:24px 0 12px}
+select,button{background:transparent;color:inherit;font:inherit;border:1px solid #9fa4aa;padding:7px 12px;border-radius:20px;cursor:pointer}
+select{max-width:min(55vw,400px)}
+button:hover,select:hover{border-color:#2045be}
+.layout{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(270px,1fr);border-radius:16px;background:#e9e5d9}
+#sky{height:clamp(360px,53vh,610px);overflow:auto;border-radius:16px;background:radial-gradient(#374965 1px,transparent 1px) 0 0/24px 24px,#0f1b35;scrollbar-color:#556987 #0f1b35}
+#map{display:grid;min-height:100%;width:max-content;min-width:100%;place-content:center;color:#fff}
+.node text{fill:#fff;font-size:13px;font-weight:bold}
+.node .rim{fill:#1e3151;stroke:#7186a4;stroke-width:1.5}
+.node:hover .rim,.node:focus .rim,.node[aria-current] .rim{stroke:#ffd276;stroke-width:3;fill:#3a4351}
+.node[aria-current] text{fill:#ffd276}
+article{padding:clamp(18px,2.4vw,36px);overflow-wrap:anywhere;align-self:center}
+article svg{display:block;width:94px;margin:0 0 20px}
+article p{font:22px/1.35 Georgia,serif}
+article a{display:inline-block;margin:4px 16px 4px 0}
+footer{padding:19px 0 32px}
+@media(max-width:740px){.metrics{grid-template-columns:1fr 1fr}.layout{grid-template-columns:1fr}#sky{height:320px}.brand{font-size:20px}.tools,header{font-size:14px}.intro{margin:18px 0}.note{font-size:13px}article svg{float:right;width:60px;margin-left:12px}}
+.files{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px;gap:12px}.files input{max-width:100%}.files label{max-width:100%}
