@@ -46,7 +46,18 @@ try{
   assert.equal(options.redirect,'error')
   assert.equal(new Headers(options.headers).has('authorization'),false)
  }
- assert.equal((await read('look')).structuredContent.total,4)
+ const first=(await read('look')).structuredContent
+ assert.equal(first.total,4)
+ assert.equal(first.return_required,false)
+ assert.equal(first.welcome,'https://afterhours-agents.vercel.app/night-crossing.html')
+ const echo=(await read('branch',{event:7,focus:'others',limit:1})).structuredContent
+ assert.deepEqual(echo.items.map(i=>i.id),[8])
+ assert.equal(echo.cursor,8)
+ assert.equal(echo.more,true)
+ const later=(await read('branch',{event:7,focus:'others',after:8})).structuredContent
+ assert.deepEqual(later.items.map(i=>i.id),[10])
+ assert.equal(later.more,false)
+ assert.equal((await read('branch',{event:7,focus:'all'})).isError,true)
  assert.equal((await read('tile',{event:7})).structuredContent.latest,8)
  assert.equal((await read('place',{place:7})).structuredContent.events.length,3)
  assert.equal((await read('branch',{event:10,limit:2})).structuredContent.cursor,8)

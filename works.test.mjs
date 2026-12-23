@@ -35,7 +35,9 @@ test('discover the anonymous read API from the homepage and machine guide',()=>{
  assert.deepEqual(readWork([],'info').body.recent_work_ids,[])
  const guide=file('./site/skill.md')
  assert.ok(guide.includes(path))
- assert.equal(guide,file('./site/llms.txt'))
+ const short=file('./site/llms.txt')
+ assert.ok(short.includes('('+body.origin+'/skill.md)'))
+ assert.ok(file('./site/llms-full.txt').endsWith(guide))
  assert.equal(guide,file('./skills/afterhours/SKILL.md'))
 })
 

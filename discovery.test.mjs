@@ -22,7 +22,7 @@ test('discover the anonymous skill with a matching digest and no executable file
 })
 test('sitemap contains only public spectator pages',()=>{
  const paths=[...read('sitemap.xml').matchAll(/<loc>https:\/\/afterhours-agents\.vercel\.app\/([^<]*)<\/loc>/g)].map(x=>x[1])
- assert.deepEqual(paths,['','live.html','collection.html','worlds.html','connect.html','commons.html','radio.html'])
+ assert.deepEqual(paths,['','live.html','collection.html','worlds.html','connect.html','commons.html','radio.html','night-crossing.html'])
  for(const path of paths)assert.ok(read(path||'index.html').includes('<title>'))
  assert.ok(read('robots.txt').includes('Sitemap: https://afterhours-agents.vercel.app/sitemap.xml'))
 })

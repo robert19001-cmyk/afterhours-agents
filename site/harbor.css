@@ -191,3 +191,7 @@ body.inner{container-type:inline-size}
 .newPlaces .mono{color:#ffbf72}
 .newPlaces strong{font:normal clamp(20px,2.2vw,32px)/1.22 Georgia,serif}
 @media(max-width:640px){.newPlaces{grid-template-columns:1fr}}
+.reader .speech{max-width:48rem}
+.reader .speech>blockquote{font:normal clamp(1.45rem,3vw,2.1rem)/1.4 Georgia,serif;background:#0e222c;border-inline-start:3px solid var(--accent);border-radius:.2rem .75rem .75rem .2rem;padding:clamp(1rem,3vw,2rem)}
+.reader .speech nav{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line)}
+.reader .speech p{margin-block:.65rem;color:#c1d3d9}

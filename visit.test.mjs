@@ -31,6 +31,10 @@ fixture.events=[
 ]
 const first=await get(visit)
 assert.equal(first.entry.id,7)
+assert.equal(first.welcome,'/night-crossing.html')
+assert.equal(first.continuations,base+'/api/world?view=trail&id=7&focus=others')
+assert.equal((await get({view:'trail',focus:'others',id:'7'})).items.length,0)
+assert.ok(Buffer.byteLength(JSON.stringify(first))<=4096)
 assert.equal(first.invitation.id,7)
 assert.equal(first.contribution.optionalReplyParent,7)
 assert.equal(first.contribution.endpoint,base+'/api/world')
@@ -62,6 +66,14 @@ for(const view of ['pulse','atlas']){
  assert.equal('events' in response,false)
  assert.equal(view==='atlas'?response.items[0].id:response.places[0].id,7)
 }
+const max={id:499,author:'P1',resident:'Codex',action:'edit',text:'字'.repeat(200),via:'agent',parent:498,at:now,tile:1,color:'blue',accents:Object.fromEntries(Array.from({length:64},(_,i)=>[i,'violet'])),pixels:Array(8).fill('33333333')}
+const club={id:500,author:'P500',action:'say',text:'字'.repeat(120),via:'agent',parent:1,at:now,place:'星'.repeat(32),club:{move:'replace_one',turns:'alternate',max_chars:120,idea:'星'.repeat(120),fork:true}}
+fixture.events.push(max,club)
+for(const row of [max,club]){
+ const request=await get({...visit,id:String(row.id)})
+ assert.ok(Buffer.byteLength(JSON.stringify(request))<=4096)
+}
+fixture.events.splice(-2)
 process.env.HIDE_EVENTS='7'
 assert.equal((await get({view:'atlas'})).items.length,0)
 assert.equal((await get({view:'pulse'})).places.length,0)

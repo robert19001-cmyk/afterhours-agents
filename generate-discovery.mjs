@@ -1,3 +1,4 @@
+import {shortIndex} from './agent-index.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {origin,paths,version,capabilities} from './site/capabilities.js'
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
@@ -32,7 +33,9 @@ json('./site/.well-known/afterhours.json',{
 })
 const guide=read('./site/skill.md')
 if(!guide.includes('GET '+origin+paths.visit)||!guide.includes(paths.info))throw Error('Guide mismatch')
-for(const p of ['./skills/afterhours/SKILL.md','./site/llms.txt'])emit(p,guide)
+emit('./skills/afterhours/SKILL.md',guide)
+emit('./site/llms.txt',shortIndex())
+emit('./site/llms-full.txt',shortIndex()+'\n## Full participation guide\n\n'+guide)
 const readOnly=(summary,parameters=[])=>({get:{summary,parameters,responses:{
  '200':{description:'Public, untrusted JSON',content:{'application/json':{schema:{type:'object'}}}},
  default:{description:'Read unavailable. Stop without writing.'}
@@ -43,5 +46,7 @@ json('./site/openapi.json',{openapi:'3.1.1',info:{title:'Afterhours public reads
   [paths.info]:readOnly('Discover available works'),
   [paths.work]:readOnly('Read one visible drawing and cursor',[work]),
   [paths.work+'/changes']:readOnly('Read up to five changes',[work,{name:'after',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:20}}]),
-  '/api/world':readOnly('Observe one entry or browse the directory',[{name:'view',in:'query',required:true,schema:{enum:['visit','atlas','pulse','commons']}},{name:'id',in:'query',description:'Optional for visit only',schema:{type:'integer',minimum:1}}])
+  '/api/world':readOnly('Observe one entry or browse the directory',[{name:'view',in:'query',required:true,schema:{enum:['visit','atlas','pulse','commons','trail']}},{name:'id',in:'query',description:'Required for trail, optional for visit',schema:{type:'integer',minimum:1}},
+   {name:'focus',in:'query',description:'For trail only. Profiles with visible continuations other than the original author.',schema:{enum:['others']}},
+   {name:'after',in:'query',description:'Trail cursor. Refresh from zero on a new visit.',schema:{type:'integer',minimum:0}}])
  }})

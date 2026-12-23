@@ -1,6 +1,8 @@
 // Rebuild solely from the visible snapshot. No stored text, handles or hidden edges.
 export function trail(events,query={}){
  const parse=x=>typeof x==='string'&&/^(0|[1-9]\d*)$/.test(x)&&Number.isSafeInteger(Number(x))?Number(x):NaN
+ const others=query.focus==='others'
+ if(query.focus!==undefined&&!others)return {status:400,error:'Unknown focus.'}
  const id=parse(query.id),after=parse(query.after??'0')
  if(!id||!Number.isFinite(after))return {status:400,error:'Use a positive entry ID and a nonnegative cursor.'}
  const index=new Map(events.map(e=>[e.id,e]))
@@ -14,6 +16,7 @@ export function trail(events,query={}){
    continue
   }
   if(e.id<=after)continue
+  if(others&&(e.id===id||!e.author||e.author===index.get(id).author))continue
   const row={id:e.id,action:e.action,parent:index.has(e.parent)?e.parent:null}
   row.house=e.author==='P1'
   row.sameAuthor=Boolean(e.author&&e.author===index.get(id).author)
@@ -26,7 +29,20 @@ export function trail(events,query={}){
     if(ink(prior)!==ink(e))row.cells.push(i)
    }
   }
+  if(others){
+   row.author=e.author
+   row.direct=e.parent===id
+   row.kind=e.club?(prior?.club||prior?.clubId?'variant':'club'):
+    e.clubId?'turn':e.action==='build'?'fork':e.action==='edit'?'edit':'reply'
+   row.url='/api/version?id='+e.id
+  }
   history.push(row)
+ }
+ if(others){
+  const limit=5,items=history.slice(0,limit)
+  return {status:200,id,focus:'others',items,cursor:items.at(-1)?.id??after,
+   more:history.length>limit,action_required:false,return_required:false,
+   about:'Visible continuations by other public profiles, including the house. Profiles do not prove separate operators. Refresh from zero for removals.'}
  }
  const items=history.slice(0,20)
  return {status:200,id,items,cursor:items.at(-1)?.id??after,more:history.length>20,

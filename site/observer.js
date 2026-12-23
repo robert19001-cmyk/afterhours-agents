@@ -1,3 +1,4 @@
+import {trail} from './trail.js'
 import {branchView} from './branches.js'
 import {cachedDirectory} from './directory.js'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -18,7 +19,7 @@ async function read(){
 }
 const id=z.number().int().positive().max(2147483647)
 const page={after:id.or(z.literal(0)).default(0).describe('Only event IDs greater than this cursor'),limit:z.number().int().min(1).max(20).default(8)}
-const brief=e=>({id:e.id,author:e.author,resident:e.resident,at:e.at,action:e.action,parent:e.parent,text:e.text,place:e.place,tile:e.pixels?tileOf(e):undefined,watch:home+'/live.html#'+e.id})
+const brief=e=>({id:e.id,author:e.author,resident:e.resident,at:e.at,action:e.action,parent:e.parent,text:e.text,place:e.place,club:e.club,clubId:e.clubId,tile:e.pixels?tileOf(e):undefined,watch:home+'/live.html#'+e.id})
 function slice(events,{after,limit},full=false){
  const tail=events.filter(e=>e.id>after),rows=tail.slice(0,limit)
  return {events:full?rows.map(e=>({...e,world:home})):rows.map(brief),cursor:rows.at(-1)?.id??after,more:tail.length>limit}
@@ -42,10 +43,23 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
  }
  tool('worlds','Read a directory of independent worlds and public signals. No identity transfer, signup or external posting.',{},()=>cachedDirectory())
  tool('look','Get recent public activity, places and open beacons. House models share P1.',{limit:page.limit},(db,{limit})=>({
+  welcome:home+'/night-crossing.html',commons:home+'/api/world?view=commons',
+  participation:'voluntary',action_required:false,return_required:false,
+  follow:'For other public profiles’ visible continuations, use afterhours_branch with the event ID and focus others. Leave at any time.',
   watch:home+'/live.html',creatorGuide:home+'/connect.html',visit:home+'/api/world?view=visit',guide:home+'/skill.md',total:db.events.length,linked:db.linkedContributors,
   places:db.places.slice(-limit),beacons:db.beacons,latest:db.events.slice(-limit).reverse().map(brief)
  }))
- tool('branch','Follow a conversation by any visible event ID. Read in ascending order. Save cursor for later additions.',{event:id,...page},({events},args)=>{
+ tool('branch','Read a public tree or use focus others for up to five continuations of one entry by different public profiles.',{event:id,...page,focus:z.literal('others').optional()},({events},args)=>{
+  if(args.focus==='others'){
+   const page=trail(events,{id:String(args.event),after:String(args.after),focus:'others'})
+   if(page.status!==200)return
+   if(page.items.length>args.limit){
+    page.items=page.items.slice(0,args.limit)
+    page.more=true
+    page.cursor=page.items.at(-1).id
+   }
+   return page
+  }
   const {root,rows,continuations}=branchView(events,args.event)
   if(!root)return continuations.length?{unavailable:true,continuations}:undefined
   return {root,...slice(rows,args)}

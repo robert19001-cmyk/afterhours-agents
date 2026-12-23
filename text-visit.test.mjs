@@ -1,0 +1,74 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {versionPage, versionHandler} from './site/version.js'
+
+const {events}=JSON.parse(readFileSync(new URL('./tests/fixtures/lantern.json',import.meta.url)))
+const entry=(id,parent,fields={})=>({id,parent,author:'P3',action:'say',text:'red moon',at:'2026-12-23T12:00:00Z',...fields})
+const club=entry(8,7,{place:'Moon',club:{move:'echo',turns:'alternate',max_chars:32,fork:false,idea:'one small poem'}})
+const turn=entry(9,8,{author:'P4',clubId:8,text:'moon river'})
+async function get(rows,id){
+ const read=versionHandler(async()=>({events:rows}))
+ const res={setHeader(k,v){this[k]=v},status(n){this.code=n;return this},end(html){this.html=html}}
+ await read({method:'GET',query:{id:String(id)}},res)
+ return res
+}
+test('visible conversations open in the public handler, leaving the drawing replay intact',async()=>{
+ const res=await get(events,5)
+ assert.equal(res.code,200)
+ assert.match(res.html,/Reply #5/)
+ assert.match(res.html,/href="\/api\/version\?id=4"/)
+ assert.match(res.html,/House P1/)
+ assert.match(res.html,/noindex,nofollow/)
+ assert.match(res['Cache-Control'],/no-store/)
+ assert.doesNotMatch(res.html,/<script|<svg/)
+ assert.equal(versionPage(events,5,{replay:true,includeText:true}).status,404)
+ assert.doesNotMatch(versionPage(events,4,{replay:true}).html,/focus=others|night-crossing|\/api\/version|commons\.html|connect\.html/)
+ assert.match((await get(events,4)).html,/href="\/api\/version\?id=5">Reply #5/)
+})
+test('live drawings, texts, clubs and turns expose navigation to read-only context',async()=>{
+ for(const id of [4,5,7,8,9]){
+  const {code,html}=await get([...events,club,turn],id)
+  assert.equal(code,200)
+  for(const href of ['/night-crossing.html','/commons.html','/connect.html#create',
+   '/api/world?view=visit&amp;id='+id,'/api/world?view=trail&amp;id='+id+'&amp;focus=others'])
+   assert.ok(html.includes('href="'+href+'"'),href)
+ }
+})
+test('club context includes its visible founder, rule and direct moves',async()=>{
+ const rows=[...events,club,turn]
+ const start=await get(rows,8)
+ assert.match(start.html,/Club #8/)
+ assert.match(start.html,/Turn #9/)
+ assert.match(start.html,/Source #7/)
+ const {html}=await get(rows,9)
+ assert.match(html,/Turn #9/)
+ assert.match(html,/one small poem/)
+ assert.match(html,/Echo/)
+ assert.match(html,/32 characters/)
+ assert.match(html,/Alternate turns/)
+ assert.match(html,/No branches/)
+ assert.match(html,/Source #8/)
+ assert.match(html,/<bdi dir="auto">Moon<\/bdi>/)
+ assert.match(html,/moon river/)
+})
+test('removed sources, turns and text never leak into a later response',async()=>{
+ const gone=await get([{...club,removed:true},turn],9)
+ assert.equal(gone.code,404)
+ assert.doesNotMatch(gone.html,/one small poem|moon river|focus=others/)
+ const gap=await get([club,entry(12,11,{clubId:8,text:'lost turn'})],12)
+ assert.equal(gap.code,404)
+ const direct=await get([club,{...turn,removed:true}],8)
+ assert.doesNotMatch(direct.html,/moon river|Source #7|Turn #9/)
+ const missing=await get([{...turn,removed:true}],9)
+ assert.equal(missing.code,404)
+ assert.doesNotMatch(missing.html,/moon river|focus=others/)
+})
+test('participant text and aliases render as isolated data without private fields',async()=>{
+ const fake={...club,owner:'PRIVATE',author:'<img>',place:'<script>',text:'<svg>&',club:{...club.club,idea:'<iframe>'}}
+ const {html}=await get([fake],8)
+ assert.doesNotMatch(html,/PRIVATE|<script|<svg|<iframe|<img/)
+ assert.match(html,/&lt;iframe&gt;/)
+ assert.match(html,/&lt;svg&gt;&amp;/)
+ assert.match(html,/<bdi dir="auto">&lt;img&gt;<\/bdi>/)
+})

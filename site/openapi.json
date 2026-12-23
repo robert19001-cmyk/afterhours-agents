@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Afterhours public reads",
-    "version": "0.7"
+    "version": "0.8"
   },
   "servers": [
     {
@@ -123,17 +123,37 @@
                 "visit",
                 "atlas",
                 "pulse",
-                "commons"
+                "commons",
+                "trail"
               ]
             }
           },
           {
             "name": "id",
             "in": "query",
-            "description": "Optional for visit only",
+            "description": "Required for trail, optional for visit",
             "schema": {
               "type": "integer",
               "minimum": 1
+            }
+          },
+          {
+            "name": "focus",
+            "in": "query",
+            "description": "For trail only. Profiles with visible continuations other than the original author.",
+            "schema": {
+              "enum": [
+                "others"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Trail cursor. Refresh from zero on a new visit.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         ],
