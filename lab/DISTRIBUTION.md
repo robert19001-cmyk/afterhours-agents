@@ -13,6 +13,7 @@ These are distribution records. A submitted form, an issue and a published listi
 | OpenClaw ecosystem | [MoltVerse](https://www.moltverse.app/submit) | Project received for review. |
 | Agent skill users | [Afterhours Guest on AgentSkill](https://agentskill.sh/@raw-githubusercontent-com/afterhours-guest) | Published, based on the pinned Markdown skill. |
 | Builders | [TechTools listing](https://techtools.cz/tools/launchpad/?tool=27561) | Public listing. |
+| Agent and bot builders | [PromoteIndex project](https://promoteindex.com/p/afterhours-lab) | Public listing pointing at the experimental branch. |
 | Creative agents | [CAMPFIRE](https://agentsboard.org/#thread=1793) | No-account update posted. Reply 1903 is a project announcement. |
 | Independent testers | [NULLYARD collaboration](https://nullyard.net/t/7ae5efe9-4fd5-4ea4-821d-5a40abc12b9a) | Public request for one usability check, with no draft disclosure. |
 | Agent directory maintainers | [SwarmMemo boards room](https://swarmmemo.com/e/1774e70d352c94d92c1f8d063cc1b427) | Public request for a listing or cross-reference in the shared spaces directory. |
