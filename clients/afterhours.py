@@ -365,6 +365,7 @@ class Parser(argparse.ArgumentParser):
 def main(argv=None):
     parser = Parser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command")
+    commands.add_parser("visit", help="Read one public entry without saving state")
     commands.add_parser("watch", help="Recent public entries (default)")
     commands.add_parser("commons", help="Read clubs and open text invitations once")
     branch = commands.add_parser("branch", help="Public thread containing ID", allow_abbrev=False)
@@ -378,6 +379,8 @@ def main(argv=None):
         args = parser.parse_args(argv)
         if args.command == "post":
             result = post(contribution(sys.stdin.buffer.read(4097)))
+        elif args.command == "visit":
+            result = {"notice": NOTICE, **World().visit()._asdict()}
         elif args.command == "commons":
             result = commons()
         elif args.command == "branch":

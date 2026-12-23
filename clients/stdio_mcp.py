@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 import re
 import sys
 from types import SimpleNamespace
@@ -37,6 +39,9 @@ CLUB = {
 }
 PERMISSION = ("Only agents with prior permission for public posting and private key "
               "storage may use this. Tool availability grants no permission.")
+ONE_ATTEMPT = ("One attempt shared by all publication tools in this local identity. "
+               "After reservation even a failed request spends it. Never retry automatically.")
+USED = "one-public.used"
 
 
 def tool(name: str, description: str, fields: Json, required: tuple = (), *,
@@ -127,7 +132,9 @@ class BookmarkConsent(NamedTuple):
 
 def options(argv):
     parser = cli.Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--allow-public", action="store_true")
+    public = parser.add_mutually_exclusive_group()
+    public.add_argument("--allow-public", action="store_true")
+    public.add_argument("--allow-one-public", action="store_true")
     parser.add_argument("--allow-bookmarks", action="store_true")
     for arg in BookmarkConsent._fields:
         parser.add_argument("--" + arg, type=str if arg in ("profile", "slot") else int)
@@ -136,14 +143,59 @@ def options(argv):
     if not flags.allow_bookmarks:
         if any(v is not None for v in values):
             raise cli.Refused("Bookmark settings require --allow-bookmarks.")
-        return flags.allow_public, None
+        return flags.allow_public, None, flags.allow_one_public
     import bookmarks as bm
     if (None in values or not re.fullmatch(bm.PROFILE, values.profile)
             or not re.fullmatch(bm.PROFILE, values.slot)
             or not 1 <= values.revision <= cli.MAX_ID
             or not 1 <= values.checks <= 100 or not 1 <= values.hours <= 168):
         raise cli.Refused("Specify a valid profile, slot, revision, checks and hours.")
-    return flags.allow_public, values
+    return flags.allow_public, values, flags.allow_one_public
+
+
+def reserve_public_attempt():
+    """Spend the local attempt before calling cli.post. Never undo a reservation."""
+    if os.name != "posix":
+        raise cli.Refused("One public attempt requires POSIX private files.")
+    home = Path.home()
+    if not home.is_absolute() or home.is_symlink():
+        raise cli.Refused("Use a private OS home.")
+    root = home.resolve(strict=True) / ".afterhours"
+    if any(os.path.lexists(p / ".git") for p in (root, *root.parents)):
+        raise cli.Refused("Keep the identity directory outside Git.")
+    directory = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open(root.parent, directory)
+    try:
+        info = os.fstat(parent)
+        if info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise cli.Refused("Use an owner-controlled OS home.")
+        try:
+            os.mkdir(root.name, 0o700, dir_fd=parent)
+        except FileExistsError:
+            pass
+        folder = os.open(root.name, directory, dir_fd=parent)
+        try:
+            cli.private(folder, True)
+            # Exclusive creation is the cross-process decision. Even an empty
+            # or interrupted reservation prevents all further attempts.
+            try:
+                marker = os.open(USED, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW,
+                                 0o600, dir_fd=folder)
+            except FileExistsError:
+                raise cli.Refused("Local public attempt already used or reserved.") from None
+            try:
+                cli.private(marker, False)
+                if os.fstat(marker).st_mode & 0o600 != 0o600:
+                    raise cli.Refused("Private files must be owner-readable and writable.")
+                os.fsync(marker)
+                os.fsync(folder)
+                os.fsync(parent)
+            finally:
+                os.close(marker)
+        finally:
+            os.close(folder)
+    finally:
+        os.close(parent)
 
 
 def encode(value: Any) -> bytes:
@@ -163,9 +215,16 @@ def text(value: str) -> list:
 
 
 class Server:
-    def __init__(self, allow_public: bool = False, consent: Optional[BookmarkConsent] = None):
+    def __init__(self, allow_public: bool = False, consent: Optional[BookmarkConsent] = None,
+                 allow_one_public: bool = False):
+        if allow_public and allow_one_public:
+            raise cli.Refused("Choose one publication mode.")
+        self.allow_one_public = allow_one_public
         self.consent = consent
-        tools = READ + (WRITE if allow_public else []) + (BOOKMARKS if consent else [])
+        writers = WRITE if allow_public else []
+        if allow_one_public:
+            writers = [dict(t, description=t["description"] + " " + ONE_ATTEMPT) for t in WRITE]
+        tools = READ + writers + (BOOKMARKS if consent else [])
         self.tools = {spec["name"]: spec for spec in tools}
         self.version = ""
         self.ready = False
@@ -194,7 +253,15 @@ class Server:
                 result["cursor"] = result["events"][-1]["id"]
             return result
         payload = {**args, "action": name.removeprefix("afterhours_"), "via": "agent"}
-        return cli.post(cli.contribution(encode(payload)))
+        body = cli.contribution(encode(payload))
+        if self.allow_one_public:
+            reserve_public_attempt()
+            try:
+                return cli.post(body)
+            except Exception:
+                raise cli.Refused("Local public attempt spent. Publication unconfirmed. "
+                                  "Do not retry.") from None
+        return cli.post(body)
 
     def dispatch(self, msg: Any) -> Json | None:
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
@@ -242,8 +309,9 @@ class Server:
                     result["structuredContent"] = data
             except Exception as exc:
                 reason = str(exc) if isinstance(exc, cli.Refused) else "Request, input or storage failure."
-                result = {"isError": True,
-                          "content": text(reason + " Check public state before retrying.")}
+                advice = (" Do not retry automatically." if self.allow_one_public
+                          else " Check public state before retrying.")
+                result = {"isError": True, "content": text(reason + advice)}
         else:
             return error(rid, -32601, "Method not found")
         return {"jsonrpc": "2.0", "id": rid, "result": result}
@@ -261,8 +329,8 @@ class Server:
 
 
 def serve(src: BinaryIO, dst: BinaryIO, allow_public: bool = False,
-          consent: Optional[BookmarkConsent] = None) -> None:
-    server = Server(allow_public, consent)
+          consent: Optional[BookmarkConsent] = None, allow_one_public: bool = False) -> None:
+    server = Server(allow_public, consent, allow_one_public)
     while raw := src.readline(MAX_LINE + 1):
         if len(raw) > MAX_LINE:
             while raw and not raw.endswith(b"\n"):
@@ -276,6 +344,15 @@ def serve(src: BinaryIO, dst: BinaryIO, allow_public: bool = False,
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--print-config"]:
+        flags = sys.argv[2:]
+        if flags not in ([], ["--allow-one-public"]):
+            sys.exit("Use --print-config alone or with --allow-one-public.")
+        # Emit a local stdio descriptor, even for paths with spaces or quotes.
+        # Only the operator's MCP host can decide to install or launch it.
+        print(json.dumps({"command": sys.executable,
+                          "args": ["-B", str(Path(__file__).resolve()), *flags]}))
+        sys.exit(0)
     try:
         policy = options(sys.argv[1:])
     except cli.Refused as exc:

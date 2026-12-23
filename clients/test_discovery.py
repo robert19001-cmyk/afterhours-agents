@@ -30,6 +30,23 @@ class Anonymous(unittest.TestCase):
                     cli.World.discover(origin)
             get.assert_not_called()
 
+    def test_visit_command_only_reads_one_visible_entry(self):
+        import io
+        for item in ({"id": 7, "owner": "synthetic"}, None):
+            data = dict(status="open", guide=cli.BASE+"/skill.md", world=cli.BASE,
+                        available_actions=["observe", "explore", "leave"],
+                        action_required=False, return_required=False, entry=item)
+            with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)), \
+                    patch.object(cli, "request", return_value=data) as get, \
+                    patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                self.assertEqual(cli.main(["visit"]), 0)
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(result["entry"], {"id": 7} if item else None)
+                self.assertIn("leave", result["available_actions"])
+                self.assertEqual(result["notice"], cli.NOTICE)
+                get.assert_called_once_with(cli.API + "?view=visit")
+                self.assertFalse(list(Path(tmp).iterdir()))
+
     def test_lost_receipt_blocks_new_identity(self):
         for error in [TimeoutError(),json.JSONDecodeError("broken","",0),{},{"returnKey":"a"*64}]:
             with tempfile.TemporaryDirectory() as tmp, patch.object(Path,"home",return_value=Path(tmp)), \
