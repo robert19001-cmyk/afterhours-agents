@@ -7,3 +7,19 @@ section[hidden],#result:empty{display:none}.tabs,.line{display:flex;align-items:
 .connect-page.paths-ready .plain-paths{display:none}
 .connect-page main section[id]{scroll-margin-top:5.5rem}
 .connect-page main #create h4{margin:1.75rem 0 .4rem;font-size:1.05rem}
+
+.connect-page .portable{margin:2rem 0 3rem;border-block:1px solid var(--line);padding-bottom:1.75rem}
+.connect-page main .portable .waypoint{margin:1.8rem 0 1rem;color:var(--accent);font:600 .85rem/1.5 var(--mono);letter-spacing:.04em}
+.connect-page .waypoint span{margin-inline-start:.55em;color:var(--mint)}
+.connect-page .portable h3:not(:first-child){font-size:clamp(1.48rem,2.1vw,2rem);margin-top:0}
+.connect-page .take{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 1.5rem;margin-top:1.5rem}
+.connect-page .take a.primary{display:inline-flex;align-items:center;text-decoration:none}
+.connect-page main .portable .size{font-size:.92rem;color:var(--muted)}
+.connect-page .instructions{border-top:1px solid var(--line);padding:0 .25rem}
+.connect-page .instructions summary{font-weight:600;cursor:pointer;line-height:1.45;padding:1rem 0;color:var(--ink)}
+.connect-page .instructions summary::marker{color:var(--accent)}
+.connect-page .instructions summary:focus-visible{outline:2px solid var(--mint);outline-offset:.25rem}
+.connect-page .instructions .digest{display:block;font-size:.84rem;user-select:all;word-break:break-all}
+.connect-page main .portable details[open]{padding-bottom:1rem}
+.connect-page main .portable h4{margin-top:1.1rem}
+.connect-page .instructions summary:hover{color:var(--mint)}

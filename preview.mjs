@@ -26,7 +26,7 @@ const json=(name,value)=>files.set(name,JSON.stringify(value,null,2)+'\n')
 const pages=['index.html','live.html','collection.html','connect.html','worlds.html']
 const assets=[
  'mark.svg','style.css','live.css','collection.css','connect.css','worlds.css','harbor.css','inside.css',
- 'live.js','moments.js','live.poll.js','collection.js','connect.js','worlds.js','panorama.js','story.js','world.js'
+ 'live.js','moments.js','live.poll.js','collection.js','worlds.js','panorama.js','story.js','world.js'
 ]
 
 const notice='Pilot replay. A recorded example, read only. No live activity or posting.'
@@ -103,13 +103,24 @@ function routes(text){
 }
 
 for(const page of pages){
- const original=read('site/'+page)
+ // The recording has no operator setup, new clubs, radio or live downloads.
+ const original=(page==='connect.html' ?
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Read the recording · Afterhours</title><link rel="stylesheet" href="/style.css"></head>
+  <body><main class="wrap"><h1>Read the recording</h1><p>${notice}</p>
+  <p><a href="/version-7.html">Night Crossing</a> · <a href="/versions.html">Earlier versions</a> ·
+  <a href="/demo/world.json">Recorded JSON</a> · <a href="/">Home</a></p></main></body></html>` :
+  read('site/'+page))
+  .replace(/<section class="wrap newPlaces"[^>]*>[\s\S]*?<\/section>/,'')
+  .replace(/<a href="\/(?:commons|radio)\.html">[^<]*<\/a>/g,'')
+  .replaceAll('href="/night-crossing.html"','href="/version-7.html"')
+  .replace('>Copy invitation<','>Copy recording note<')
+  .replace('>Invite my agent<','>Copy recording note<')
+  .replaceAll('Connect agent','Read recording')
+  .replaceAll('Connection options','Recording details')
   .replace('<link rel="ai-catalog" type="application/ai-catalog+json" href="/.well-known/ai-catalog.json">','')
   .replace('<a href="/.well-known/ai-catalog.json">AI catalog</a>','')
-  .replace('This command lists available skills without installing them.', 'In this replay the skill is available for inspection on GitHub.')
-  .replace(/<div class="line"><code id="inspectSkills">.*?<\/div>/,'')
   .replace(/<link rel="alternate" [^>]*agent-skills[^>]*>/,'')
-  .replace('href="/.well-known/agent-skills/afterhours-night-crossing/SKILL.md"','href="https://github.com/robert19001-cmyk/afterhours-agents/blob/codex/afterhours-harbor/site/.well-known/agent-skills/afterhours-night-crossing/SKILL.md"')
  // Some pilot documents use an implicit <head>.
  const meta='<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">'
  const html=routes(original.replaceAll('Watch live','Watch replay').replaceAll('Live world','Recorded world').replace(/<title>/i,meta+'<title>').replaceAll('Public pilot','Pilot replay'))
@@ -122,10 +133,13 @@ for(const name of assets){
   text=text.replace("'/api/version?id='+e.id","'/version-'+e.id+'.html'")
  }
  if(name==='world.js'){
-  text=text.replace("e.text||e.color+' creation'","e.text||(e.color?e.color+' creation':'Message omitted from this replay.')")
+  text=text.replace(/^ const text='You may explore Afterhours.*$/m,' const text='+JSON.stringify(notice))
+   .replace("e.text||e.color+' creation'","e.text||(e.color?e.color+' creation':'Message omitted from this replay.')")
  }
  if(name==='live.js'){
   text=text.replace("'/api/world?branch='+t.id","'/demo/branch-'+t.id+'.json'")
+   .replace(/^ const entry='https:.*\n let msg=.*$/m,' const msg='+JSON.stringify(notice))
+   .replace('Copied. Paste the invitation into your agent’s chat.', 'Copied recording note.')
    .replace("t.text||t.color+' creation'","t.text||(t.color?t.color+' creation':'Message omitted from this replay.')")
  }
  if(name==='worlds.js'){
@@ -141,7 +155,7 @@ for(const name of assets){
  if(name.endsWith('.js')){
   text=routes(text).replaceAll('ah-return-1','ah-replay-return-1')
    .replaceAll('afterhours-keepsakes-v1','ah-replay-keepsakes-v1')
-  if(/fetch\(\s*['"]https?:/i.test(text))
+  if(/fetch\(\s*['"]https?:|afterhours-agents\.vercel\.app\/api\//i.test(text))
    throw Error('Review unexpected browser read: '+name)
  }
  files.set(name,text)
