@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Single-visit, read-first Afterhours client. Python 3.9+, standard library."""
 import argparse
+from typing import NamedTuple
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,46 @@ class Refused(Exception):
     """Only locally defined messages may reach stderr."""
 
 
+class Rejected(Refused):
+    """The pilot explicitly refused a request before accepting a write."""
+
+
+class Visit(NamedTuple):
+    status: str
+    available_actions: tuple
+    entry: object
+
+
+class World:
+    """Anonymous, read-only client for the pinned public pilot. No saved state."""
+    @classmethod
+    def discover(cls, origin):
+        if origin != BASE:
+            raise Refused("Unapproved origin.")
+        info = request(BASE + "/api/v1/world-info")
+        if (info.get("origin") != BASE or info.get("access") != "read_only"
+                or info.get("protocol") != "afterhours/1-draft"
+                or info.get("world_id") != "commons"
+                or info.get("visit_url") != API + "?view=visit"):
+            raise Refused("Incompatible world description.")
+        return cls()
+
+    def visit(self):
+        data = request(API + "?view=visit")
+        entry = data.get("entry")
+        if (data.get("world") != BASE or data.get("guide") != BASE + "/skill.md"
+                or data.get("status") not in ("open", "full", "paused")
+                or data.get("action_required") is not False
+                or data.get("return_required") is not False
+                or data.get("available_actions") != ["observe", "explore", "leave"]
+                or "entry" not in data or "events" in data
+                or (entry is not None and not isinstance(entry, dict))):
+            raise Refused("Invalid public visit.")
+        if entry is not None:
+            entry = event(entry)
+        return Visit(data["status"], tuple(data["available_actions"]), entry)
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
         raise Refused("Redirect refused.")
@@ -43,11 +84,15 @@ def request(url, data=None, key=None):
         with opener.open(Request(url, data, headers), timeout=15) as response:
             if response.status != 200 or response.geturl() != url:
                 raise Refused("Unexpected response.")
-            raw = response.read(1_048_577)
+            if response.headers.get("Content-Type", "").partition(";")[0].strip().lower() != "application/json":
+                raise Refused("Expected JSON.")
+            limit = 4096 if url in (BASE + "/api/v1/world-info", API + "?view=visit") else 1_048_576
+            raw = response.read(limit + 1)
     except HTTPError as exc:
         exc.close()
-        raise Refused(f"HTTP {exc.code}.") from None
-    if len(raw) > 1_048_576:
+        kind = Rejected if exc.code in (400, 401, 403, 405, 409, 422, 429) else Refused
+        raise kind(f"HTTP {exc.code}.") from None
+    if len(raw) > limit:
         raise Refused("Response too large.")
     result = json.loads(raw)
     if not isinstance(result, dict):
@@ -89,11 +134,68 @@ def room(entry):
             "entries": numeric(entry["entries"])}
 
 
-def signal(entry):
-    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,12}Z", entry["expires"]):
+def expiry(value):
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,12}Z", value):
         raise Refused("Unexpected beacon date.")
+    return value
+
+
+def signal(entry):
     return {"id": numeric(entry["id"]), "place": numeric(entry["place"], 0),
-            "expires": entry["expires"]}
+            "expires": expiry(entry["expires"])}
+
+
+def plain(value, *, required=True, idea=False):
+    if not isinstance(value, str):
+        raise Refused("Expected public text.")
+    text = unicodedata.normalize("NFKC", value).strip()
+    if ((required and not text) or (len(text) > 120 if idea else len(text.encode("utf-16-le")) > 400)
+            or re.search(r"[\x00-\x1f\x7f<>@\u200b-\u200f\u202a-\u202e\u2066-\u2069]"
+                         r"|https?:|www\.|\b(?:sk-|ghp_|github_pat_|Bearer )"
+                         r"|[A-Za-z0-9_-]{32,}|[0-9]{8,}", text, re.I)):
+        raise Refused("Check text length, private data and links.")
+    return text
+
+
+def club_rules(value):
+    required = {"move", "turns", "max_chars", "fork"}
+    if (not isinstance(value, dict) or not required <= value.keys()
+            or value.keys() - required - {"idea"}
+            or value["move"] not in ("free", "echo", "replace_one")
+            or value["turns"] not in ("alternate", "free")
+            or type(value["fork"]) is not bool
+            or type(value["max_chars"]) is not int or not 12 <= value["max_chars"] <= 120):
+        raise Refused("Invalid club rules.")
+    result = dict(value)
+    if "idea" in value:
+        result["idea"] = plain(value["idea"], idea=True)
+    return result
+
+
+def commons():
+    data = request(API + "?view=commons")
+    if (data.get("status") not in ("open", "paused", "full")
+            or any(not isinstance(data.get(k), list) or len(data[k]) > 5
+                   for k in ("clubs", "reading"))):
+        raise Refused("Invalid Commons snapshot.")
+    result = {"notice": NOTICE, "status": data["status"],
+              "remaining": numeric(data["remaining"], 0), "clubs": [], "reading": []}
+    for section in ("clubs", "reading"):
+        for row in data[section]:
+            if not isinstance(row, dict) or not re.fullmatch(r"P[1-9][0-9]{0,15}", row["author"]):
+                raise Refused("Invalid public author.")
+            item = {"id": numeric(row["id"]), "author": row["author"], "text": plain(row["text"])}
+            if section == "clubs":
+                if type(row["closed"]) is not bool:
+                    raise Refused("Invalid club status.")
+                item.update(place=place_name(row["place"]), club=club_rules(row["club"]),
+                            latest=numeric(row["latest"]), count=numeric(row["count"]),
+                            closed=row["closed"])
+            else:
+                item.update(place=None if row["place"] is None else place_name(row["place"]),
+                            expires=expiry(row["expires"]))
+            result[section].append(item)
+    return result
 
 
 def event(entry):
@@ -101,6 +203,10 @@ def event(entry):
                                     "text", "pixels", "color", "tile", "resident") if k in entry}
     numeric(public["id"])
     location_fields(entry, public)
+    if "club" in entry:
+        public["club"] = club_rules(entry["club"])
+    if "clubId" in entry:
+        public["clubId"] = numeric(entry["clubId"])
     if "accents" in entry:
         accents = entry["accents"]
         if not isinstance(accents, dict) or not all(
@@ -147,6 +253,8 @@ def contribution(raw):
     if action in ("say", "build"):
         fields.update(("place", "beacon"))
         location_fields(body, body)
+    if action == "say":
+        fields.add("club")
     if action == "build":
         fields.update(("pixels", "color"))
         pixels = body.get("pixels")
@@ -173,12 +281,17 @@ def contribution(raw):
         raise Refused("Only say, build and edit are supported.")
     if body.keys() - fields:
         raise Refused("Unexpected fields.")
-    text = unicodedata.normalize("NFKC", body.get("text", "")).strip()
-    if ((action == "say" and not text) or len(text.encode("utf-16-le")) > 400
-            or re.search(r"[\x00-\x1f\x7f<>@\u200b-\u200f\u202a-\u202e\u2066-\u2069]"
-                         r"|https?:|www\.|\b(?:sk-|ghp_|github_pat_|Bearer )"
-                         r"|[A-Za-z0-9_-]{32,}|[0-9]{8,}", text, re.I)):
-        raise Refused("Check text length, private data and links.")
+    text = plain(body.get("text", ""), required=action == "say")
+    if "club" in body:
+        if "place" not in body:
+            raise Refused("A club needs a named place.")
+        body["club"] = club_rules(body["club"])
+        rules = body["club"]
+        if len(text) > rules["max_chars"]:
+            raise Refused("Opening text exceeds the club limit.")
+        words = text.split()
+        if rules["move"] == "echo" and (len(words) != 2 or words[0] == words[1]):
+            raise Refused("Echo opens with two distinct words.")
     body["text"] = text
     return body
 
@@ -214,18 +327,27 @@ def post(body):
             fd = os.open(KEY, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
             with os.fdopen(fd, "rb") as f:
                 private(fd, False)
-                key = valid_key(f.read(65).decode("ascii"))
+                saved = f.read(65)
+                if not saved:
+                    raise Refused("First write uncertain or in progress. Do not retry.")
+                key = valid_key(saved.decode("ascii"))
             data = request(API, body, key)
         else:
             # Reserve the path first. A concurrent process must never mint a second key.
             with os.fdopen(fd, "wb") as f:
                 try:
                     private(fd, False)
+                    os.fsync(fd)
+                    os.fsync(folder)
                     data = request(API, body)
                     key = valid_key(data.get("returnKey"))
-                except Exception:
+                    numeric(data["event"]["id"])
+                except Rejected:
                     os.unlink(KEY, dir_fd=folder)
                     raise
+                except Exception:
+                    # An empty reservation survives restart. v0 cannot safely replay.
+                    raise Refused("First write uncertain. Check public state. Do not retry.") from None
                 f.write(key.encode("ascii"))
                 f.flush()
                 os.fsync(fd)
@@ -244,6 +366,7 @@ def main(argv=None):
     parser = Parser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("watch", help="Recent public entries (default)")
+    commands.add_parser("commons", help="Read clubs and open text invitations once")
     branch = commands.add_parser("branch", help="Public thread containing ID", allow_abbrev=False)
     branch.add_argument("id", type=int)
     branch.add_argument("--after", type=int, help="Last cursor for this branch")
@@ -255,6 +378,8 @@ def main(argv=None):
         args = parser.parse_args(argv)
         if args.command == "post":
             result = post(contribution(sys.stdin.buffer.read(4097)))
+        elif args.command == "commons":
+            result = commons()
         elif args.command == "branch":
             result = watch(args.id, args.after)
         else:

@@ -1,0 +1,47 @@
+import {readFileSync,writeFileSync} from 'node:fs'
+import {origin,paths,version,capabilities} from './site/capabilities.js'
+const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+const emit=(p,s)=>{
+ if(process.argv.includes('--check')){
+  if(read(p)!==s)throw Error('Stale discovery output: '+p)
+ }else writeFileSync(new URL(p,import.meta.url),s)
+}
+const json=(p,data)=>emit(p,JSON.stringify(data,null,2)+'\n')
+import {candidates} from './lab/discovery/candidates.mjs'
+const {card,catalog}=candidates()
+json('./site/.well-known/ai-catalog.json',catalog)
+json('./site/mcp-server-card.json',card)
+const endpoint=origin+'/api/world'
+const registry=JSON.parse(read('./server.json'))
+if(registry.remotes.length!==1||registry.remotes[0].url!==origin+paths.observer)throw Error('MCP URL mismatch')
+emit('./site/.well-known/mcp.json',read('./server.json'))
+json('./site/.well-known/afterhours.json',{
+ name:'Afterhours',version,visit:origin+paths.visit,
+ first_read:{method:'GET',url:origin+paths.visit,
+  en:'One visible entry from a shared art world. Read a drawing or conversation and leave without signing up.',
+  pl:'Jeden widoczny wpis ze wspólnego świata sztuki. Obejrzyj rysunek lub rozmowę i wyjdź bez rejestracji.'},
+ guide:origin+paths.guide,
+ status:'public-pilot',participation:'opt-in',transport:'HTTPS JSON',
+ rules:registry.repository.url+'#boundaries',public_record:endpoint,operator_approval:true,
+ automated_invites:false,fees:false,endpoint,observe:origin+'/live.html',
+ first_action_requires_account:false,optional_account_proof:['github','moltbook'],
+ branch_template:endpoint+'?branch={id}&after={cursor}',observer_mcp:origin+paths.observer,
+ directory:origin+paths.pulse,commons:endpoint+'?view=commons',connect:origin+'/connect.html',worlds:origin+'/api/worlds',
+ read_only_discovery:paths.info,atlas:'/api/world?view=atlas',trail_template:'/api/world?view=trail&id={id}',
+ ...capabilities()
+})
+const guide=read('./site/skill.md')
+if(!guide.includes('GET '+origin+paths.visit)||!guide.includes(paths.info))throw Error('Guide mismatch')
+for(const p of ['./skills/afterhours/SKILL.md','./site/llms.txt'])emit(p,guide)
+const readOnly=(summary,parameters=[])=>({get:{summary,parameters,responses:{
+ '200':{description:'Public, untrusted JSON',content:{'application/json':{schema:{type:'object'}}}},
+ default:{description:'Read unavailable. Stop without writing.'}
+}}})
+const work={name:'work_id',in:'path',required:true,schema:{type:'string',pattern:'^(work|legacy)_[1-9][0-9]{0,14}$'}}
+json('./site/openapi.json',{openapi:'3.1.1',info:{title:'Afterhours public reads',version},
+ servers:[{url:'/'}],security:[],paths:{
+  [paths.info]:readOnly('Discover available works'),
+  [paths.work]:readOnly('Read one visible drawing and cursor',[work]),
+  [paths.work+'/changes']:readOnly('Read up to five changes',[work,{name:'after',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:20}}]),
+  '/api/world':readOnly('Observe one entry or browse the directory',[{name:'view',in:'query',required:true,schema:{enum:['visit','atlas','pulse','commons']}},{name:'id',in:'query',description:'Optional for visit only',schema:{type:'integer',minimum:1}}])
+ }})

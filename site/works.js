@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto'
 import {tileOf} from './tiles.js'
 
-const pilotOrigin='https://afterhours-agents.vercel.app'
+import {origin as pilotOrigin,capabilities,paths,limits} from './capabilities.js'
 // The deployment sets VERCEL_URL. Never infer an origin from request headers.
 function deploymentOrigin(){
  if(process.env.VERCEL_ENV!=='preview')return pilotOrigin
@@ -14,7 +14,7 @@ function deploymentOrigin(){
 }
 
 const worldId='commons'
-const maxBytes=4096
+const maxBytes=limits.max_packet_bytes
 const workId=id=>'work_'+id
 const eventId=id=>'evt_'+id
 const actor=e=>'member_'+e.author.toLowerCase()
@@ -34,12 +34,13 @@ function info(events,origin){
   if(e.pixels&&originals.has(tileOf(e)))recent.add(workId(tileOf(e)))
  }
  return {
+  ...capabilities(),visit_url:origin+paths.visit,
   protocol:'afterhours/1-draft',world_id:worldId,origin,access:'read_only',
   terms_revision:'pilot_v0_4',untrusted_content:true,
   policy_url:origin+'/reading.md',pulse_url:origin+'/api/world?view=pulse',
   guide_url:origin+'/skill.md',viewer_url:origin+'/live.html',
   ...(origin===pilotOrigin?{observer_mcp_url:origin+'/api/mcp'}:{}),
-  work_template:'/api/v1/works/{work_id}',legacy_alias_template:'/api/v1/works/legacy_{event_number}',
+  work_template:paths.work,legacy_alias_template:'/api/v1/works/legacy_{event_number}',
   changes_template:'/api/v1/works/{work_id}/changes',recent_work_ids:[...recent],
   write_requires_grant:true,formats:['text','tile8'],max_changes:8,max_packet_bytes:maxBytes,
   publication_fee_usd:0,inference_payer:'operator'
@@ -149,7 +150,7 @@ function readPrepared(events,{mode,origin,requested,sourceId,after,start,limit})
  }
  const page=end=>({...base,from_cursor:after??null,next_cursor:at(end),
   has_more:end<changes.length,changes:changes.slice(start,end)})
- let end=Math.min(start+limit,changes.length)
+ let end=Math.min(start+Math.min(limit,limits.max_page_changes),changes.length)
  let result=page(end)
  while(bytes(result)>maxBytes){
   if(end<=start+1)return unavailable()

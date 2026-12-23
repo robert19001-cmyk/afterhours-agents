@@ -12,6 +12,7 @@ from uuid import uuid4
 import afterhours as cli
 
 MAX_PACKET = 4096
+PAGE_SIZE = 5
 MAX_EVENTS = 500
 PROFILE = r"[a-z][a-z0-9_]{0,31}"
 AUTHOR = r"P[1-9][0-9]{0,15}"
@@ -81,7 +82,9 @@ def fetch():
 
 def resolve(rows, version):
     require(version in rows and "tile" in rows[version], "Drawing unavailable.")
-    return rows[version]["tile"]
+    tile = rows[version]["tile"]
+    require(tile in rows, "Drawing unavailable.")
+    return tile
 
 
 def scope(rows, tile):
@@ -112,18 +115,28 @@ def packet(rows, tile, after, ids, versions, status, match=None, removed=()):
               "snapshot": {k: head[k] for k in ("pixels", "color", "accents") if k in head},
               "removed": list(removed), "first_foreign_edit": match,
               "changes": [], "omitted": len(changes)}
+    result["next_after"] = after
     # Reserve room for a match beyond the first page without duplicating it.
     if match is not None:
         result["match"] = detail(rows[match])
     for change in changes:
+        count = len(result["changes"]) + len(removed) + 1
+        if match is not None and change["id"] < match:
+            count += 1
+        if count > PAGE_SIZE:
+            break
         result["changes"].append(change)
+        result["next_after"] = change["id"]
         result["omitted"] -= 1
         if len(encode(result)) + 1 > MAX_PACKET:
             result["changes"].pop()
+            result["next_after"] = result["changes"][-1]["id"] if result["changes"] else after
             result["omitted"] += 1
             break
     if match is not None and any(c["id"] == match for c in result["changes"]):
         del result["match"]
+    elif match is not None:
+        result["omitted"] -= 1
     require(len(encode(result)) + 1 <= MAX_PACKET, "Packet exceeds limit.")
     return result
 
@@ -175,8 +188,16 @@ def validate(s, profile):
                 and cli.numeric(s["remaining"], 0) <= 100
                 and cli.numeric(s["tile"]) <= cli.numeric(s["cursor"]) <= MAX_EVENTS
                 and s["versions"] and set(s["versions"]).issubset(s["visible"]), invalid)
+        if "through" in s:
+            require(s["cursor"] <= cli.numeric(s["through"]) <= MAX_EVENTS, invalid)
+        if "pending" in s:
+            require("through" in s and "delivered" not in s
+                    and cli.numeric(s["pending"]) in s["versions"]
+                    and s["cursor"] < s["pending"], invalid)
+        if "delivered" in s:
+            require(cli.numeric(s["delivered"]) in s["versions"] and "through" in s, invalid)
         for group in (s["versions"], s["visible"]):
-            require(group == sorted(set(group)) and all(cli.numeric(i) <= s["cursor"]
+            require(group == sorted(set(group)) and all(cli.numeric(i) <= s.get("through", s["cursor"])
                                                        for i in group), invalid)
 
 
@@ -233,10 +254,20 @@ def check(args):
             return {"status": state["status"]}
         if args.revision != state["revision"]:
             return {"status": "policy_changed"}
+        if "delivered" in state and args.action != "page":
+            return {"status": "spent"}
+        if "delivered" not in state and args.action == "page":
+            return {"status": "no_pages"}
         if time.time() >= state["expires"]:
             return close(state, store, "expired")
         if not state["remaining"]:
             return close(state, store, "budget")
+        if "pending" in state and args.action != "receive":
+            return {"status": "pending"}
+        if args.action == "receive" and "pending" not in state:
+            return {"status": "no_pending"}
+        if args.action == "prepare":
+            require(state["remaining"] >= 2, "Prepare and receive require two reads.")
         # Count even failed attempts. A failed GET never changes the cursor.
         state["remaining"] -= 1
         store(state)
@@ -247,23 +278,50 @@ def check(args):
         if time.time() >= state["expires"]:
             return close(state, store, "expired")
         tile, after = state["tile"], state["cursor"]
-        require(high >= after, "Stale snapshot.")
-        versions, ids = scope(rows, tile)
+        # Re-read visibility on each manual request. Only IDs are durable.
+        through = state.get("through", high)
+        require(high >= through >= after, "Stale snapshot.")
+        versions, ids = scope({i: e for i, e in rows.items() if i <= through}, tile)
+        # A still-visible fork can leave scope when its source is hidden.
         removed = sorted(set(state["visible"]) - rows.keys())
-        if set(state["versions"]) - set(versions):
+        restored = {i for i in ids if i <= state.get("through", after)} - set(state["visible"])
+        if set(state["versions"]) - set(versions) or restored or len(removed) >= PAGE_SIZE:
             result = close(state, store, "resync_required")
-            result["removed"] = removed
+            if len(removed) >= PAGE_SIZE:
+                result["discard_scope"] = True
+            else:
+                result["removed"] = removed
             return result
         if paused:
             return {"status": "paused"}
-        match = next((i for i in versions if i > after and "cells" in rows[i]
-                      and rows[i]["author"] != state["author"]), None)
-        result = packet(rows, tile, after, ids, versions, "matched" if match else "no_match",
-                        match, removed)
-        if match:
+        delivered = state.get("delivered")
+        if delivered is not None:
+            ids_for_page = [i for i in ids if i != delivered]
+            match, status = None, "page"
+        else:
+            ids_for_page = ids
+            match = next((i for i in versions if i > after and "cells" in rows[i]
+                          and rows[i]["author"] != state["author"]), None)
+            status = "matched" if match else "no_match"
+        if args.action == "prepare" and match:
+            # Commit IDs before reporting readiness. Never deliver content in this phase.
+            state.update(pending=match, through=through, versions=versions,
+                         visible=sorted(set(ids).union(removed)))
+            store(state)
+            return {"status": "pending"}
+        if args.action == "receive" and state.pop("pending") != match:
+            return close(state, store, "resync_required")
+        result = packet(rows, tile, after, ids_for_page, versions, status, match, removed)
+        if result["omitted"]:
+            state.update(through=through, cursor=result["next_after"], versions=versions, visible=ids)
+            if match:
+                state["delivered"] = match
+            store(state)
+        elif match or delivered:
             close(state, store, "spent")
         else:
-            store(dict(state, versions=versions, visible=ids, cursor=high))
+            state.pop("through", None)
+            store(dict(state, versions=versions, visible=ids, cursor=through))
         return result
 
 
@@ -274,10 +332,10 @@ def main(argv=None):
                                allow_abbrev=False)
     show.add_argument("version", type=int)
     show.add_argument("--after", type=int, help="Page from a later event ID")
-    for action in ("arm", "check", "decline", "revoke"):
+    for action in ("arm", "check", "prepare", "receive", "page", "decline", "revoke"):
         cmd = commands.add_parser(action, allow_abbrev=False)
         cmd.add_argument("--profile", required=True)
-        if action in ("arm", "check"):
+        if action in ("arm", "check", "prepare", "receive", "page"):
             cmd.add_argument("--revision", type=int, required=True)
         if action == "arm":
             cmd.add_argument("version", type=int)
@@ -297,7 +355,7 @@ def main(argv=None):
             tile = resolve(rows, version)
             versions, ids = scope(rows, tile)
             result = packet(rows, tile, after, ids, versions, "preview")
-        elif args.action in ("arm", "check"):
+        elif args.action in ("arm", "check", "prepare", "receive", "page"):
             cli.numeric(args.revision)
             result = arm(args) if args.action == "arm" else check(args)
         else:

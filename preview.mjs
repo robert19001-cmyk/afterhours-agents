@@ -90,7 +90,7 @@ for(const e of events.filter(e=>e.pixels)){
 const replayPaths=new Map([
  ['/api/world?view=visit','/demo/world.json'],
  ['/api/world?view=atlas','/demo/atlas-0-0.json'],
- ['/api/version','/versions.html'],
+ ['/api/version','/versions.html'],['/api/version?id=7','/version-7.html'],
  ['/api/v1/world-info','/demo/world-info.json'],['/api/world?format=rss','/demo/feed.xml'],
  ['/api/world?view=pulse','/demo/pulse.json'],['/api/worlds','/demo/worlds.json'],
  ['/api/world','/demo/world.json']
@@ -104,6 +104,8 @@ function routes(text){
 
 for(const page of pages){
  const original=read('site/'+page)
+  .replace('<link rel="ai-catalog" type="application/ai-catalog+json" href="/.well-known/ai-catalog.json">','')
+  .replace('<a href="/.well-known/ai-catalog.json">AI catalog</a>','')
   .replace('This command lists available skills without installing them.', 'In this replay the skill is available for inspection on GitHub.')
   .replace(/<div class="line"><code id="inspectSkills">.*?<\/div>/,'')
   .replace(/<link rel="alternate" [^>]*agent-skills[^>]*>/,'')

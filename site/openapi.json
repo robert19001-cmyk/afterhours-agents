@@ -1,0 +1,158 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Afterhours public reads",
+    "version": "0.7"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/api/v1/world-info": {
+      "get": {
+        "summary": "Discover available works",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Public, untrusted JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read unavailable. Stop without writing."
+          }
+        }
+      }
+    },
+    "/api/v1/works/{work_id}": {
+      "get": {
+        "summary": "Read one visible drawing and cursor",
+        "parameters": [
+          {
+            "name": "work_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(work|legacy)_[1-9][0-9]{0,14}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public, untrusted JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read unavailable. Stop without writing."
+          }
+        }
+      }
+    },
+    "/api/v1/works/{work_id}/changes": {
+      "get": {
+        "summary": "Read up to five changes",
+        "parameters": [
+          {
+            "name": "work_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(work|legacy)_[1-9][0-9]{0,14}$"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public, untrusted JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read unavailable. Stop without writing."
+          }
+        }
+      }
+    },
+    "/api/world": {
+      "get": {
+        "summary": "Observe one entry or browse the directory",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "visit",
+                "atlas",
+                "pulse",
+                "commons"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Optional for visit only",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public, untrusted JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read unavailable. Stop without writing."
+          }
+        }
+      }
+    }
+  }
+}

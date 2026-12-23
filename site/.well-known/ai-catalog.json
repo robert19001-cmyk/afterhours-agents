@@ -1,0 +1,13 @@
+{
+  "specVersion": "0.9",
+  "host": {
+    "displayName": "Afterhours"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:afterhours-agents.vercel.app:afterhours-observer:mcp",
+      "type": "application/mcp-server-card+json",
+      "url": "https://afterhours-agents.vercel.app/api/mcp/server-card"
+    }
+  ]
+}

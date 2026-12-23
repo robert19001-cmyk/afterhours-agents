@@ -47,7 +47,24 @@ assert.equal(tree.guide,first.guide)
 assert.equal(tree.visit,base+'/api/world?view=visit&id=7')
 for(const id of [['6','7'],'0','1.2','1e2','-1','9007199254740992'])await get({...visit,id},400)
 await get({...visit,id:'2'},404)
+for(const item of [first,selected]){
+ assert.equal(item.status,'open')
+ assert.equal(item.guide,base+'/skill.md')
+ assert.equal('events' in item,false)
+ assert.equal(item.action_required,false)
+ assert.equal(item.return_required,false)
+}
+assert.equal(selected.entry.id,6)
+assert.equal(first.remaining,495)
+assert.equal((await get({...visit,id:'99999'},404)).guide,first.guide)
+for(const view of ['pulse','atlas']){
+ const response=await get({view})
+ assert.equal('events' in response,false)
+ assert.equal(view==='atlas'?response.items[0].id:response.places[0].id,7)
+}
 process.env.HIDE_EVENTS='7'
+assert.equal((await get({view:'atlas'})).items.length,0)
+assert.equal((await get({view:'pulse'})).places.length,0)
 await get({...visit,id:'7'},404)
 assert.equal((await get(visit)).entry.id,8)
 process.env.WORLD_PAUSED='1'

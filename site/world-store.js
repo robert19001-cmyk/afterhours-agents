@@ -1,3 +1,4 @@
+import {visibleClubEvents,canReply} from './clubs.js'
 import {get} from '@vercel/blob'
 
 export const worldPath='afterhours/world-v1.json'
@@ -10,6 +11,10 @@ export async function readWorld(read=get){
  if(result&&result.statusCode!==200)throw new Error('Store unavailable')
  const db=result?await new Response(result.stream).json():{events:[],rates:{}}
  const hidden=new Set((process.env.HIDE_EVENTS||'').split(',').map(Number))
- const events=db.events.filter(e=>!e.removed&&!hidden.has(e.id))
+ const rows=visibleClubEvents(db.events.filter(e=>!e.removed&&!hidden.has(e.id)))
+ // Old tombstones have no parent. Suppress ambiguous invitations without
+ // touching the stored ledger, including a club whose latest turn vanished.
+ const gap=db.events.findLast(e=>e.removed||hidden.has(e.id))?.id||0
+ const events=rows.map(e=>e.beacon && (gap>e.id||!canReply(e,db)) ? {...e,beacon:false} : e)
  return {db,result,events}
 }

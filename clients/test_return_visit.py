@@ -46,6 +46,7 @@ class VisitTests(unittest.TestCase):
                 raise self.world
             raw = io.BytesIO(json.dumps(self.world).encode())
             raw.status = 200
+            raw.headers = {"Content-Type":"application/json"}
             raw.geturl = lambda: request.full_url
             return raw
         self.network.side_effect = respond
@@ -201,6 +202,130 @@ sys.exit(code)
         self.assertGreater(data["omitted"], 0)
         self.assertEqual(data["match"]["cells"], [18, 21])
         self.assertEqual(self.invoke("show 4 --after 499")["changes"], [data["match"]])
+
+    def test_partial_check_cursor_survives_restart_and_removal(self):
+        self.arm()
+        self.world = snapshot(5)
+        rows = self.world["events"]
+        rows.extend(dict(rows[-1], id=i) for i in range(6, 18))
+        self.world["remaining"] = 483
+        page = self.invoke(CHECK)
+        self.assertEqual(len(page["changes"]), 5)
+        self.assertEqual(page["next_after"], 9)
+        self.assertEqual(json.loads(self.path.read_text())["cursor"], 9)
+        rows[:] = [e for e in rows if e["id"] not in (5, 11)]
+        page = self.invoke(CHECK)
+        self.assertEqual(page["removed"], [5, 11])
+        self.assertEqual([e["id"] for e in page["changes"]], [10, 12, 13])
+        self.assertEqual([e["id"] for e in self.invoke(CHECK)["changes"]], [14, 15, 16, 17])
+        self.assertEqual(self.invoke(CHECK)["changes"], [])
+
+    def test_match_only_once_and_drain_remaining_pages(self):
+        self.arm()
+        rows = self.world["events"]
+        rows[3:] = [dict(rows[3], id=i) for i in range(5, 15)] + [dict(rows[4], id=15)]
+        self.world.update(tileHeads=[1, 15], remaining=485)
+        first = self.invoke(CHECK)
+        self.assertEqual(first["match"]["id"], 15)
+        self.assertEqual(len(first["changes"]), 4)
+        self.assertEqual(first["omitted"], 6)
+        self.assertEqual(self.invoke(CHECK), {"status":"spent"})
+        more = CHECK.replace("check", "page")
+        self.assertEqual(self.invoke(more.replace("1", "2"))["status"], "policy_changed")
+        for expected in ([9,10,11,12,13], [14]):
+            p = self.invoke(more)
+            self.assertEqual(p["status"], "page")
+            self.assertIsNone(p["first_foreign_edit"])
+            self.assertEqual([e["id"] for e in p["changes"]], expected)
+        self.assertEqual(self.invoke(more), {"status":"spent"})
+
+    def test_matched_edit_withdrawn_before_manual_page(self):
+        self.arm()
+        rows = self.world["events"]
+        rows[3:] = [dict(rows[3], id=i) for i in range(5, 15)] + [dict(rows[4], id=15)]
+        self.world.update(tileHeads=[1, 15], remaining=485)
+        self.assertEqual(self.invoke(CHECK)["match"]["id"], 15)
+        self.assertNotIn("pixels", self.path.read_text())
+        rows.pop()
+        self.world.update(tileHeads=[1, 4])
+        self.assertEqual(self.invoke(CHECK.replace("check", "page")),
+                         {"status": "resync_required", "removed": [15]})
+        self.assertNotIn("delivered", self.path.read_text())
+
+    def test_many_removals_invalidate_entire_scope(self):
+        self.arm()
+        self.world = snapshot(5)
+        rows = self.world["events"]
+        rows.extend(dict(rows[-1], id=i) for i in range(6, 12))
+        self.world["remaining"] = 489
+        self.assertEqual(len(self.invoke(CHECK)["changes"]), 5)
+        del rows[3:]
+        self.assertEqual(self.invoke(CHECK), {"status":"resync_required", "discard_scope":True})
+
+    def test_missing_original_is_not_reconstructed(self):
+        self.world = snapshot(hidden={3})
+        self.invoke("show 6", True)
+        self.invoke(ARM, True)
+
+    def test_stale_moderation_snapshot_requires_resync(self):
+        self.arm()
+        self.world = snapshot(5, hidden={5})
+        self.assertEqual(self.invoke(CHECK)["status"], "no_match")
+        self.world = snapshot(5)
+        self.assertEqual(self.invoke(CHECK)["status"], "resync_required")
+
+    def test_prepare_survives_lost_output_and_receive_is_at_most_once(self):
+        self.arm()
+        self.assertEqual(self.invoke(CHECK.replace("check", "receive")), {"status":"no_pending"})
+        with patch("builtins.print", side_effect=BrokenPipeError):
+            with self.assertRaises(BrokenPipeError):
+                visit.main(CHECK.replace("check", "prepare").split())
+        stored = json.loads(self.path.read_text())
+        self.assertEqual(stored["pending"], 6)
+        self.assertFalse({"pixels","text","changes","cells"} & stored.keys())
+        self.assertEqual(self.invoke(CHECK), {"status":"pending"})
+        self.assertEqual(self.network.call_count, 2)
+        read = CHECK.replace("check", "receive")
+        self.world = TimeoutError()
+        self.invoke(read, True)
+        self.world = snapshot()
+        self.assertEqual(self.invoke(read)["first_foreign_edit"],6)
+        self.assertEqual(self.invoke(read), {"status":"spent"})
+        self.assertEqual(self.network.call_count,4)
+
+    def test_pending_withdrawal_or_revocation_stops_delivery(self):
+        self.arm()
+        self.assertEqual(self.invoke(CHECK.replace("check","prepare")), {"status":"pending"})
+        self.world = snapshot(hidden={6})
+        read = CHECK.replace("check","receive")
+        self.assertEqual(self.invoke(read), {"status":"resync_required", "removed":[6]})
+        self.arm(ARM.replace("revision 1","revision 2"))
+        self.invoke(CHECK.replace("check","prepare").replace("1","2"))
+        self.invoke("revoke --profile atlas")
+        self.assertEqual(self.invoke(read.replace("1","2")), {"status":"revoked"})
+
+    def test_competing_receivers_deliver_only_once(self):
+        self.arm()
+        self.invoke(CHECK.replace("check", "prepare"))
+        receive = CHECK.replace("check", "receive")
+        original = self.network.side_effect
+        def second_reader(*args, **kwargs):
+            self.network.side_effect = original
+            self.assertEqual(self.invoke(receive)["status"], "matched")
+            return original(*args, **kwargs)
+        self.network.side_effect = second_reader
+        self.assertEqual(self.invoke(receive), {"status":"watch_changed"})
+        self.assertEqual(self.invoke(receive), {"status":"spent"})
+
+    def test_prepare_budget_and_expiry(self):
+        self.arm(ARM.replace("checks 7","checks 1"))
+        self.invoke(CHECK.replace("check","prepare"),True)
+        self.assertEqual(self.network.call_count,1)
+        self.arm(ARM.replace("revision 1","revision 2"))
+        self.invoke(CHECK.replace("check","prepare").replace("1","2"))
+        with patch.object(visit.time, "time", return_value=10**11):
+            self.assertEqual(self.invoke(CHECK.replace("check","receive").replace("1","2")),
+                             {"status":"expired"})
 
     @unittest.skipUnless(os.name == "posix", "private files require POSIX")
     def test_state_safety(self):

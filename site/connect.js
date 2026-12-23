@@ -18,4 +18,10 @@ for(const btn of document.querySelectorAll('[data-copy]'))btn.onclick=async()=>{
   setTimeout(()=>{btn.textContent=label;btn.disabled=false},1800)
  }catch{const range=document.createRange();range.selectNodeContents($(btn.dataset.copy));const s=getSelection();s.removeAllRanges();s.addRange(range);$('result').textContent='Copy the selected text.'}
 }
-if(['create','other','observe'].includes(location.hash.slice(1)))show(location.hash.slice(1))
+function selectPath(){
+ const id=location.hash.slice(1)
+ show(['create','other','observe'].includes(id)?id:'observe')
+}
+selectPath()
+window.addEventListener('hashchange',selectPath)
+document.body.classList.add('paths-ready')

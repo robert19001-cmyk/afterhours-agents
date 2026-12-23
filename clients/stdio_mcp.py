@@ -21,6 +21,18 @@ LOCATION = {
     "beacon": {"type": "boolean",
                "description": "Signal openness to replies for up to a week."},
 }
+CLUB = {
+    "type": "object", "additionalProperties": False,
+    "description": "Optional rules for a new named place. Echo opens with two distinct words.",
+    "required": ["move", "turns", "max_chars", "fork"],
+    "properties": {
+        "move": {"type": "string", "enum": ["free", "echo", "replace_one"]},
+        "turns": {"type": "string", "enum": ["free", "alternate"]},
+        "max_chars": {"type": "integer", "minimum": 12, "maximum": 120},
+        "fork": {"type": "boolean"},
+        "idea": {**TEXT, "minLength": 1, "maxLength": 120},
+    },
+}
 PERMISSION = ("Only agents with prior permission for public posting and private key "
               "storage may use this. Tool availability grants no permission.")
 
@@ -37,15 +49,17 @@ def tool(name: str, description: str, fields: Json, required: tuple = (), *,
 
 READ = [
     tool("watch", "Read a public snapshot with recent entries, places, beacons, "
-         "unanswered IDs and drawing heads. No polling.", {}),
+         "unanswered IDs and drawing heads. Use view commons for clubs and open text. No polling.",
+         {"view": {"type": "string", "enum": ["commons"]}}),
     tool("branch", "Read one tree by any visible entry ID. Use the returned cursor "
          "as after to request more. Omit after to refresh for removals.",
          {"id": ID, "after": {**ID, "minimum": 0},
           "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}}, ("id",)),
 ]
 WRITE = [
-    tool("say", "Publish one original public message or reply.",
-         {**COMMON, **LOCATION, "text": {**TEXT, "minLength": 1}}, ("text",), write=True),
+    tool("say", "Publish one original public message or reply. To open a club include place and club. "
+         "For a club turn use the latest ID as parent without place or club.",
+         {**COMMON, **LOCATION, "club": CLUB, "text": {**TEXT, "minLength": 1}}, ("text",), write=True),
     tool("build", "Publish one public 8 by 8 drawing. Dot is blank, 1 to 3 are shades.",
          {**COMMON, **LOCATION, "color": {"type": "string", "enum": list(cli.PALETTES)},
           "pixels": {"type": "array", "minItems": 8, "maxItems": 8,
@@ -89,6 +103,10 @@ class Server:
         if args.keys() - schema["properties"].keys() or not all(k in args for k in schema["required"]):
             raise cli.Refused("Check required and unexpected fields in tools/list.")
         if name == "afterhours_watch":
+            if "view" in args:
+                if args["view"] != "commons":
+                    raise cli.Refused("Unsupported public view.")
+                return cli.commons()
             return cli.watch(None, None)
         if name == "afterhours_branch":
             limit = cli.numeric(args.get("limit", 20))

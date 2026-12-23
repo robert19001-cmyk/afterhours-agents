@@ -50,3 +50,44 @@ test('reject invalid reads before storage and fail closed on outage',async()=>{
  assert.equal(calls,0)
  await read({method:'GET'},res);assert.equal(res.code,503);assert.doesNotMatch(res.html,/internal/)
 })
+
+test('catalog and guide remain discoverable without JS, even after withdrawal',()=>{
+ const pages=['index','live','collection','connect','worlds'].map(page=>
+  readFileSync(new URL('./site/'+page+'.html',import.meta.url),'utf8'))
+ for(const html of [...pages,versionPage(events,7).html,versionPage([],7).html]){
+  assert.match(html,/<link rel="ai-catalog" type="application\/ai-catalog\+json" href="\/\.well-known\/ai-catalog.json">/)
+  assert.match(html,/<a href="\/\.well-known\/ai-catalog.json">AI catalog<\/a>/)
+  assert.match(html,/<a href="\/api\/v1\/world-info">World information<\/a>/)
+ }
+ assert.doesNotMatch(versionPage(events,7,{replay:true}).html,/ai-catalog/)
+})
+
+test('reading the gate without JS distinguishes the fork, revisions and replies',()=>{
+ const {html}=versionPage(events,7)
+ const path=html.match(/<nav aria-label="Drawing lineage">([\s\S]*?)<\/nav>/)[1]
+ assert.deepEqual([...path.matchAll(/(?:New work|Revision) #(\d+)/g)].map(m=>Number(m[1])),[1,3,4,6,7])
+ assert.match(path,/New work #3/)
+ assert.match(path,/Revision #6/)
+ assert.match(path,/aria-current="page">New work #7/)
+ assert.doesNotMatch(path,/#5/)
+ const discussion=versionPage(events.map(e=>e.id===5?{...e,text:'<em>gold</em>'}:e),4).html
+ assert.match(discussion,/Reply #5/)
+ assert.match(discussion,/&lt;em&gt;gold&lt;\/em&gt;/)
+ assert.match(discussion,/Revision #6/)
+ assert.doesNotMatch(discussion,/<em>gold/)
+})
+
+test('lineage stops at gaps, survives cycles and never assigns a model by default',()=>{
+ const gap=versionPage(events.filter(e=>e.id!==4),7).html
+ const path=gap.match(/<nav aria-label="Drawing lineage">([\s\S]*?)<\/nav>/)[1]
+ assert.doesNotMatch(path,/#3|#4|#1\b/)
+ assert.match(path,/Earlier source unavailable/)
+ const cyclic=versionPage(events.map(e=>({...e,resident:null,parent:e.id===1?7:e.parent})),7).html
+ assert.doesNotMatch(cyclic,/Codex/)
+ assert.match(cyclic,/Earlier source unavailable/)
+})
+
+test('large pixel differences collapse without JS and small edits stay visible',()=>{
+ assert.match(versionPage(events,7).html,/<details><summary>Changes from source/)
+ assert.match(versionPage(events,6).html,/<details open><summary>Changes from source · 2 cells/)
+})

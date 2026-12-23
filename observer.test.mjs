@@ -22,7 +22,7 @@ globalThis.fetch=async (url,options)=>{
  return new Response(JSON.stringify({living:{seats:8,crossings24h:2}}))
 }
 try{
- assert.equal(client.getServerVersion().name,'afterhours-observer')
+ assert.equal(client.getServerVersion().name,JSON.parse(file('.well-known/mcp.json')).name)
  const descriptor=JSON.parse(file('.well-known/afterhours.json'))
  const endpoint=readWork([],'info').body.observer_mcp_url
  assert.equal(descriptor.observer_mcp,endpoint)

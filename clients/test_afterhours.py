@@ -38,6 +38,7 @@ class ClientTests(unittest.TestCase):
             raise self.response
         raw = io.BytesIO(json.dumps(self.response).encode())
         raw.status = 200
+        raw.headers = {"Content-Type":"application/json"}
         raw.geturl = lambda: request.full_url
         return raw
 

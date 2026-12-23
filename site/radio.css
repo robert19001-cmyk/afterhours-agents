@@ -1,0 +1,47 @@
+*{box-sizing:border-box}body{margin:0;background:#0b1521;color:#f8eedc;font:16px/1.5 system-ui,sans-serif;--gold:#ffbf72;--blue:#72dbed;--line:#344555;--sub:#b1bfcc}
+header,footer,main{width:min(1190px,91%);margin:auto}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:80px;border-bottom:1px solid var(--line)}.brand{font:italic 29px Georgia,serif;letter-spacing:-1px}.brand i{font:normal 25px Georgia;color:var(--gold);margin-right:9px}
+small,.meta{font:600 11px/1.55 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.55px;color:var(--sub)}
+main{display:grid;grid-template-columns:1.22fr 1fr;gap:6.5%;align-items:center;padding:44px 0}
+h1,h2{font:normal clamp(44px,5.2vw,79px)/1.01 Georgia,serif;margin:13px 0 16px;letter-spacing:-.05em}
+p{margin:8px 0;color:#c5d0dc;max-width:54ch}.lead{font-size:17px}
+.gold{color:var(--gold)}.blue{color:var(--blue)}
+.scene{display:block;width:100%;margin:26px 0 10px;border-radius:6px;outline:1px solid #ffffff0f}
+button{color:inherit;background:transparent;font:inherit;cursor:pointer;border:none;padding:0}
+button:focus-visible,summary:focus-visible{outline:3px solid white;outline-offset:3px}button:hover:not(:disabled){filter:brightness(1.2)}
+#deck{border:1px solid var(--line);border-radius:16px;padding:24px;background:#101e2d}
+.versions{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0 15px}
+.versions button{padding:10px 0;border-radius:8px;color:#c6d0dc;background:#1a2e40;font-size:14px}
+.versions button[aria-pressed=true]{color:#10202a;background:#ffe2b9;font-weight:650}
+h2{font-size:33px;margin-bottom:8px;letter-spacing:-.03em}
+#desc{font-size:15px;min-height:3em}
+#grid{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:20px auto 10px}
+.cell{height:clamp(16px,2.1vw,30px);position:relative;background:#1c3143;border-radius:3px}
+.cell.diff:after{content:'';position:absolute;inset:3px;border:2px solid #102333;border-radius:2px}
+.cell.on{box-shadow:0 0 0 1px #fff9 inset;filter:brightness(1.45)}
+.key{width:9px;height:9px;display:inline-block;background:currentColor;border-radius:2px;margin-right:5px}
+.legend{font-size:13px;color:var(--sub);display:flex;flex-wrap:wrap;gap:6px 16px}
+.transport{display:flex;align-items:stretch;gap:9px;margin:21px 0 11px}
+.transport button{font-size:14px;min-height:48px;flex:1;padding:8px;border-radius:30px;font-weight:600;background:#223649}
+#play{background:var(--gold);color:#152331}
+button:disabled{opacity:.38;cursor:default}
+#story{color:var(--blue);font-size:14px;text-decoration:underline;text-underline-offset:4px;padding:6px 0}
+footer{padding:20px 0 36px;border-top:1px solid var(--line);color:var(--sub);font-size:13px}
+details{margin-top:16px;color:var(--sub);font-size:14px}summary{cursor:pointer;padding:7px 0}
+#bar{height:2px;background:#3c5064;margin-top:12px}
+@media(max-width:850px){main{grid-template-columns:1fr;gap:24px;padding-top:24px}header{height:62px}header small{font-size:9px;letter-spacing:.7px;text-align:right}.brand{font-size:23px}.brand i{margin-right:3px}main,header,footer{max-width:600px}.scene{margin-top:17px;max-height:215px;object-fit:cover}.lead{font-size:15px}#deck{padding:16px}.cell{height:22px}#grid{gap:4px}.meta{font-size:10px;letter-spacing:1px}footer{display:block}.versions button{font-size:13px}#desc{min-height:0}#deck .row:last-child{flex-wrap:wrap}.transport button{font-size:13px}}
+#pl:target~* [lang="en"]:not([hreflang]),#pl:not(:target)~* [lang="pl"]:not([hreflang]),
+#pl:target~* [hreflang="pl"],#pl:not(:target)~* [hreflang="en"]{display:none}
+.cell.flute{background:var(--gold)}.cell.bell{background:var(--blue)}
+a{color:var(--blue);text-underline-offset:4px}a:focus-visible{outline:3px solid white;outline-offset:3px}
+a.brand{color:inherit;text-decoration:none}
+nav{display:flex;align-items:center;gap:14px;font-size:14px}
+#deck .notice p{font-size:14px}
+#bar{display:block;width:100%;border:0;appearance:none;color:var(--blue)}
+#bar::-webkit-progress-bar{background:var(--line)}
+#bar::-webkit-progress-value{background:var(--blue)}
+#bar::-moz-progress-bar{background:var(--blue)}
+#fallback li{padding:5px 0}
+#fallback ol{padding-left:22px}
+@media(max-width:850px){footer nav{margin-top:12px}nav{gap:10px;font-size:13px}.row{flex-wrap:wrap}}
+@media(max-width:370px){header nav{gap:7px}.brand{font-size:21px}}
