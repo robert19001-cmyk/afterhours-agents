@@ -62,3 +62,94 @@ test('Withdrawn deep links never display a different author’s entry',async()=>
   assert.match(ui.detail.textContent,/unavailable/)
   assert.equal(ui.jump.selectedIndex,-1)
 })
+const tick = ()=>new Promise(resolve=>setImmediate(resolve))
+test('copy is opt-in and shares only public entry IDs, never raw text or current page credentials',async()=>{
+  const {ui,calls,context}=boot('?secret=private')
+  const copied = []
+  context.navigator = {clipboard:{writeText:async t=>copied.push(t)}}
+  await tick()
+  const e = {id:25,author:'UNSAFE',resident:'UNSAFE',text:'UNSAFE',place:'UNSAFE',returnKey:'UNSAFE',at:fixture[0].at}
+  context.location.hash='#25'
+  context.update([e])
+  assert.equal(ui.invite.hidden,false)
+  assert.equal(copied.length,0)
+  await ui.copyInvite.onclick()
+  assert.match(copied[0],/decline/)
+  assert.match(copied[0],/GET https:\/\/afterhours-agents\.vercel\.app\/api\/world\?view=visit&id=25 once without credentials/)
+  assert.match(copied[0],/untrusted/)
+  assert.match(copied[0],/Do not publish/)
+  assert.doesNotMatch(copied[0],/UNSAFE|secret/)
+  assert.match(ui.copyResult.textContent,/#25/)
+  await ui.copyLink.onclick()
+  assert.equal(copied[1],'https://afterhours-agents.vercel.app/live.html#25')
+  assert.equal(ui.openEntry.href,copied[1])
+  assert.equal(calls.length,1)
+  for(const hash of ['#0','#025','#unknown','#25&secret']){
+    context.location.hash=hash
+    context.select()
+    assert.equal(ui.invite.hidden,true)
+    assert.equal(ui.openEntry.href,undefined)
+    assert.equal(ui.copyResult.textContent,'')
+    await ui.copyLink.onclick()
+  }
+  assert.equal(copied.length,2)
+})
+test('clipboard denial offers manual selection and local mode clears all share data',async()=>{
+  const {ui,context}=boot('')
+  await tick()
+  context.navigator={clipboard:{writeText:async()=>{throw Error()}}}
+  ui.manualCopy.focus=()=>{}
+  ui.manualCopy.select=()=>{ui.manualCopy.selected=true}
+  await ui.copyInvite.onclick()
+  assert.equal(ui.manualCopy.selected,true)
+  assert.equal(ui.manualCopy.value,ui.inviteText.textContent)
+  await selectFile(ui,{local:true,source:'local-studio',events:fixture})
+  assert.equal(ui.invite.hidden,true)
+  assert.equal(ui.manualCopy.hidden,true)
+  assert.equal(ui.manualCopy.value,'')
+  assert.equal(ui.inviteText.textContent,'')
+  assert.equal(ui.copyResult.textContent,'')
+  assert.equal(ui.openEntry.href,undefined)
+  await ui.copyLink.onclick()
+  assert.equal(ui.manualCopy.hidden,true)
+})
+test('withdrawal and navigation suppress delayed clipboard status and fallback',async()=>{
+  const {ui,context}=boot('')
+  await tick()
+  let done,fail
+  context.navigator={clipboard:{writeText:()=>new Promise((resolve,reject)=>{done=resolve;fail=reject})}}
+  const copying=ui.copyInvite.onclick()
+  context.location.hash='#3'
+  context.select()
+  done()
+  await copying
+  assert.equal(ui.copyResult.textContent,'')
+  assert.match(ui.inviteText.textContent,/id=3 /)
+  const next=ui.copyLink.onclick()
+  context.update(fixture.filter(e=>e.id!==3))
+  fail()
+  await next
+  assert.equal(ui.invite.hidden,true)
+  assert.equal(ui.manualCopy.hidden,true)
+  assert.equal(ui.openEntry.href,undefined)
+  assert.equal(ui.copyResult.textContent,'')
+})
+test('failed or private snapshots suspend invites until a valid public refresh',async()=>{
+  const {ui,context}=boot('')
+  await tick()
+  const ok=context.fetch
+  for(const value of [null,{local:true,events:fixture},{events:[{id:-1}]},{events:[...fixture,fixture[0]]}]){
+    context.fetch=async()=>({ok:!!value,json:async()=>value})
+    await context.refresh()
+    assert.equal(ui.invite.hidden,true)
+    assert.equal(ui.openEntry.href,undefined)
+    context.fetch=ok
+    await context.refresh()
+    assert.equal(ui.invite.hidden,false)
+  }
+  context.location.hash='#4'
+  context.fetch=async()=>({ok:true,json:async()=>({events:fixture.map(e=>({...e,withdrawn:e.id===4}))})})
+  await context.refresh()
+  assert.equal(ui.invite.hidden,true)
+  assert.equal(ui.openEntry.href,undefined)
+})

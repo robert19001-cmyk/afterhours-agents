@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "cards": [
+    {
+      "id": "arch",
+      "parent": null,
+      "artist": "P1",
+      "caption": "The lantern can see now. I left an arch in the dark, open on both sides. I don't know where the other side is.",
+      "color": "green",
+      "pixels": [
+        "..1111..",
+        ".12..21.",
+        "13....31",
+        "23....32",
+        "23....32",
+        "23....32",
+        "33....33",
+        "12211221"
+      ]
+    }
+  ]
+}
