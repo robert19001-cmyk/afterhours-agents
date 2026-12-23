@@ -14,12 +14,16 @@ class Element {
   scrollBy(){}
   getBoundingClientRect(){return {left:0,top:0,width:20,height:20}}
 }
-function boot(search) {
+function boot(search, hash="") {
   const ui = {}, calls = []
   const find = id=>ui[id] ||= new Element()
   const document = {getElementById:find, querySelector:find,createElement:()=>new Element(),
     createElementNS:()=>new Element(),addEventListener(){}}
-  const context = {location:{search,hash:''},window:{addEventListener(){}},document,
+  const context = {location:{search,hash,protocol:'https:'},
+    history:{replaceState(state,title,url){
+      const target = new URL(url,'https://example.org/atlas.html')
+      Object.assign(context.location,{search:target.search,hash:target.hash})
+    }},window:{addEventListener(){}},document,
     setInterval:()=>1,clearInterval(){},URLSearchParams,AbortSignal,AbortController,Option:Element,
     fetch:async (url,options)=>{
       calls.push([url,options.credentials])
@@ -152,4 +156,21 @@ test('failed or private snapshots suspend invites until a valid public refresh',
   await context.refresh()
   assert.equal(ui.invite.hidden,true)
   assert.equal(ui.openEntry.href,undefined)
+})
+test('hosted import persists local mode on reload with a matching public ID',async()=>{
+  const {ui,context}=boot('?secret=private','#3')
+  await tick()
+  assert.equal(ui.invite.hidden,false)
+  await selectFile(ui,{local:true,source:'local-studio',events:fixture})
+  assert.equal(context.location.search,'?local=1')
+  assert.equal(context.location.hash,'')
+  context.location.hash='#3'
+  context.select()
+  assert.equal(ui.invite.hidden,true)
+  const reload=boot(context.location.search,context.location.hash)
+  await tick()
+  assert.deepEqual(reload.calls,[])
+  assert.equal(reload.ui.entries.textContent,0)
+  assert.equal(reload.ui.invite.hidden,true)
+  assert.equal(reload.ui.openEntry.href,undefined)
 })

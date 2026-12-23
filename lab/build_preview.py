@@ -6,9 +6,10 @@ import sys
 def build(dest):
     root = Path(__file__).resolve().parents[1]
     dest.mkdir(parents=True, exist_ok=False)
-    for name in ('join','atlas'):
+    for name in ('join','atlas','postcards'):
         for ext in ('.html','.css','.js'):
             shutil.copyfile(root/'site'/(name+ext), dest/(name+ext))
+    shutil.copyfile(root/'site/postcards.json',dest/'postcards.json')
     shutil.copyfile(dest/'join.html',dest/'index.html')
     shutil.copyfile(root/'site'/'vercel.json',dest/'vercel.json')
     (dest/'api').mkdir()

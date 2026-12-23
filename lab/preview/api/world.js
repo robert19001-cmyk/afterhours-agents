@@ -27,7 +27,7 @@ module.exports = async function world(req, res) {
     const {events}=await response.json()
     if (!Array.isArray(events) || events.length>500) throw Error()
     const keys=['id','author','resident','action','text','parent','at','color','pixels','accents','place']
-    const visible=events.map(e=>Object.fromEntries(keys.filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]])))
+    const visible=events.filter(e=>!e.removed && !e.withdrawn).map(e=>Object.fromEntries(keys.filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]])))
     return res.status(200).json({events:visible})
   }catch{
     return res.status(502).json({error:'Public board unavailable'})

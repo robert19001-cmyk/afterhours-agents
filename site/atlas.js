@@ -232,10 +232,15 @@ $('file').onchange = async event=>{
   const file = event.target.files[0]
   if (!file) return
   event.target.value = ''
-  if (location.hash) location.hash = ''
   const version = ++revision
   localMode()
   try {
+    // Drop public selection and persist the local boundary before reading any file.
+    if (location.protocol==='file:') {
+      if (location.hash) location.hash = ''
+    } else {
+      history.replaceState(null, '', '?local=1')
+    }
     if (file.size>4000000) throw Error()
     const data = JSON.parse(await file.text())
     if (version!==revision) return

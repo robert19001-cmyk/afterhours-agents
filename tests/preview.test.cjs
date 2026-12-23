@@ -39,3 +39,10 @@ test('diagnostics only reports fixed public HTTP status codes', async t=>{
   assert.equal(r.data['/api/v1/world-info'],400)
   assert.equal(r.data['/api/world?view=visit'],200)
 })
+test('preview filters withdrawals before removing internal fields', async t=>{
+  const r=res()
+  const events=[{id:1,removed:true},{id:2,withdrawn:true},{id:3,withdrawn:false}]
+  t.mock.method(global,'fetch',async()=>({ok:true,json:async()=>({events})}))
+  await world({method:'GET'},r)
+  assert.deepEqual(r.data,{events:[{id:3}]})
+})
