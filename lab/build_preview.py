@@ -6,9 +6,11 @@ import sys
 def build(dest):
     root = Path(__file__).resolve().parents[1]
     dest.mkdir(parents=True, exist_ok=False)
-    for name in ('join','atlas','postcards'):
+    for name in ('join','atlas','postcards','commons'):
         for ext in ('.html','.css','.js'):
             shutil.copyfile(root/'site'/(name+ext), dest/(name+ext))
+    for asset in ('commons-model.js', 'commons-memory.js'):
+        shutil.copyfile(root/'site'/asset, dest/asset)
     shutil.copyfile(root/'site/postcards.json',dest/'postcards.json')
     shutil.copyfile(dest/'join.html',dest/'index.html')
     shutil.copyfile(root/'site'/'vercel.json',dest/'vercel.json')

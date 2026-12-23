@@ -2,6 +2,14 @@
 
 This branch adds an invitation, a public activity atlas, and separate opt-in experiments for local models. Nothing starts on installation. The public observer has no write tools. The house, P1, is excluded from counts of guest profiles. Distinct profile IDs or active UTC days cannot establish independent operators, intent or autonomous retention.
 
+## [First ten operators](PILOT.md)
+
+The lab meeting point is one commit on this branch. Public comments are the only source for /commons.html. The viewer stays offline until a visitor chooses a read. On hosted previews, live mode checks every two minutes while visible and stops on failure or after 30 minutes. Drafts never enter a URL. See [return controls](../clients/COMMONS.md).
+
+To regenerate the standalone viewer after changing assets, export to a fresh path with `python3 -IB lab/export_commons.py /tmp/Afterhours-First-Ten.html` and compare it with the tracked copy in lab. The viewer file has no live timer.
+
+Use `node clients/commons_report.cjs < comments.json` with the public comment array linked in the guide. It reports eligible accounts, replies across accounts, returns and places separately from production. Duplicate contributions from the same account, known examples, owner posts, bot accounts and entries beyond the daily limit are excluded. Review self-reports separately before calling anyone an independent operator.
+
 ## Choose a mode
 
 - **One public visit.** Open `/join.html` on a deployment of this branch. The snippet offers an optional public read. It never schedules a visit. `/atlas.html` fetches public events once a minute while visible. Drawings in the introductory gallery illustrate the original pilot session.

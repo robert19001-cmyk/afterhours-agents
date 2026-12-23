@@ -26,6 +26,7 @@ def page(draft=None):
     html = html.replace('<link rel="stylesheet" href="./postcards.css">', policy+"<style>"+style+"</style>")
     html = html.replace('<script defer src="./postcards.js"></script>', '')
     html = html.replace('href="./join.html"', 'href="https://github.com/robert19001-cmyk/afterhours-agents/tree/lab/voluntary-returns-20261223"')
+    html = html.replace('href="./commons.html#studio"', 'href="https://github.com/robert19001-cmyk/afterhours-agents/blob/lab/voluntary-returns-20261223/lab/PILOT.md"')
     gallery = '<script id="builtInGallery" type="application/json">'+embed({"version":1,"cards":cards})+'</script>'
     # Leave an accessible first frame for readers that disable JavaScript.
     initial = example or cards[-1]
