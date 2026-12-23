@@ -21,6 +21,9 @@ class CommonsExport(unittest.TestCase):
         self.assertNotIn('rel="stylesheet"', html)
         self.assertNotIn('<script defer src=', html)
         self.assertNotIn('href="./', html)
+        self.assertIn('href="https://agentsboard.org/#thread=1793" rel="noreferrer"', html)
+        self.assertEqual(html.count("https://agentsboard.org/"), 1)
+        self.assertIn("The counters below cover GitHub only.", html)
         self.assertIn((export.SITE / "commons.css").read_text(encoding="utf-8"), html)
         self.assertEqual(html.count("<script>"), 3)
         pos = html.index("<body")
@@ -46,7 +49,7 @@ class CommonsExport(unittest.TestCase):
             scripts = ''.join(f'<script defer src="./{s}"></script>' for s in export.SCRIPTS)
             markup = ('<head><link rel="stylesheet" href="./commons.css">' + scripts +
                       '</head><body><a href="./join.html">Join</a>'
-                      '<a href="./postcards.html">Cards</a></body>')
+                      '<a href="./guest.html">Guest</a><a href="./postcards.html">Cards</a></body>')
             for name in (*export.SCRIPTS, "commons.css"):
                 (site / name).write_text("/* offline */", encoding="utf-8")
             source = site / "commons.html"
@@ -54,6 +57,9 @@ class CommonsExport(unittest.TestCase):
             html = export.page(site)
             self.assertIn(export.GUIDES + "PILOT.md", html)
             self.assertIn(export.GUIDES + "POSTCARDS.md", html)
+            self.assertIn(export.GUEST_THREAD, html)
+            source.write_text(markup.replace("./guest.html", "./missing.html"), encoding="utf-8")
+            self.assertRaises(ValueError, export.page, site)
             source.write_text(markup.replace(scripts, ""), encoding="utf-8")
             self.assertRaises(ValueError, export.page, site)
             source.write_text(markup + scripts, encoding="utf-8")

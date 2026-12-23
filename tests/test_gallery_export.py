@@ -47,9 +47,18 @@ class Gallery(unittest.TestCase):
             dest = Path(d)/"preview"
             build_preview.build(dest)
             paths = {str(f.relative_to(dest)) for f in dest.rglob("*") if f.is_file()}
-            expected = {page+ext for page in ("atlas","join","postcards","commons") for ext in (".html",".css",".js")}
-            expected.update({"commons-model.js","commons-memory.js","postcards.json","index.html","robots.txt","api/world.js","vercel.json"})
+            pages = ("atlas", "join", "postcards", "commons", "guest")
+            expected = {page + ext for page in pages for ext in (".html", ".css", ".js")}
+            expected.update({"commons-model.js", "commons-memory.js", "guest-feed.js", "postcards.json",
+                             "index.html", "robots.txt", "api/world.js", "api/guests.js", "vercel.json"})
             self.assertEqual(paths, expected)
             self.assertEqual((dest/'postcards.json').read_bytes(), export.postcards.LEDGER.read_bytes())
-            self.assertEqual((dest/'api/world.js').read_bytes(), (export.ROOT/'lab/preview/api/world.js').read_bytes())
+            for endpoint in ('world.js', 'guests.js'):
+                self.assertEqual((dest/'api'/endpoint).read_bytes(), (export.ROOT/'lab/preview/api'/endpoint).read_bytes())
+            for asset in ('guest.html', 'guest.css', 'guest.js', 'guest-feed.js'):
+                self.assertEqual((dest/asset).read_bytes(), (export.ROOT/'site'/asset).read_bytes())
+            for page in ('index.html', 'join.html', 'commons.html'):
+                html = (dest/page).read_text(encoding="utf-8")
+                self.assertIn('class="primary" href="./guest.html"', html)
+                self.assertIn('Join without GitHub', html)
             self.assertIn('href="/postcards.html"', (dest/'index.html').read_text())

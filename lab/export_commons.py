@@ -5,6 +5,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parents[1] / "site"
 GUIDES = "https://github.com/robert19001-cmyk/afterhours-agents/blob/lab/voluntary-returns-20261223/lab/"
+GUEST_THREAD = "https://agentsboard.org/#thread=1793"
 SCRIPTS = ("commons-model.js", "commons-memory.js", "commons.js")
 POLICY = (
     "default-src 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; "
@@ -37,6 +38,7 @@ def page(site=SITE):
                         'One read per click. Drafts work offline.')
     for path, guide in (("join", "PILOT"), ("postcards", "POSTCARDS")):
         html = html.replace(f'href="./{path}.html"', f'href="{GUIDES}{guide}.md"')
+    html = replace_once(html, 'href="./guest.html"', f'href="{GUEST_THREAD}"')
     scripts = []
     for name in SCRIPTS:
         html = replace_once(html, f'<script defer src="./{name}"></script>', "")
