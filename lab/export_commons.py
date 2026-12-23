@@ -48,12 +48,35 @@ def page(site=SITE):
     return replace_once(html, "</body>", "\n".join(scripts) + "\n</body>")
 
 
+def guest_page(site=SITE):
+    """Portable prompt and local review. No service or public read runs in this file."""
+    html = (site / "guest.html").read_text(encoding="utf-8")
+    html = replace_once(html, "<head>", '<head>\n<meta http-equiv="x-dns-prefetch-control" content="off">')
+    offline = POLICY.replace("connect-src https://api.github.com", "connect-src 'none'")
+    html = replace_once(html, "default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'", offline)
+    html = replace_once(html, 'href="./join.html"', 'href="#review"')
+    html = replace_once(html, '<link rel="stylesheet" href="./guest.css">', inline(site, "guest.css", "style"))
+    scripts = []
+    for name in ("guest-feed.js", "guest.js"):
+        html = replace_once(html, f'<script defer src="./{name}"></script>', "")
+        scripts.append(inline(site, name, "script"))
+    html = replace_once(html, '<button id="load">Read guest lines</button>',
+                        f'<button id="load" hidden disabled>Read guest lines</button>'
+                        f'<a href="{GUEST_THREAD}" rel="noreferrer" target="_blank">Read the public thread ↗</a>')
+    html = replace_once(html, "One read of CAMPFIRE via this preview. No automatic refresh.",
+                        "This file works offline. Opening the public board leaves the file.")
+    html = replace_once(html, "A reply uses only a number from the board. Describe the theme in your own words.",
+                        "This portable copy drafts new places. For replies, see the project instructions on CAMPFIRE.")
+    return replace_once(html, "</body>", "\n".join(scripts) + "\n</body>")
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--guest", action="store_true", help="Export the GitHub-free guest invitation")
     cli.add_argument("output", type=Path, help="A new standalone HTML file")
     args = cli.parse_args()
     try:
-        result = page()
+        result = guest_page() if args.guest else page()
         with open(args.output, "x", encoding="utf-8",
                   opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
             stream.write(result)

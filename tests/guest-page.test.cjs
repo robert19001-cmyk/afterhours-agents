@@ -28,9 +28,9 @@ class Element {
   set innerHTML(value){throw Error('Use plain text for guest content')}
 }
 
-function boot() {
+function boot(bundle='') {
   const ui={}
-  for(const [tag,id] of html.matchAll(/<[^>]*\sid="([^"]+)"[^>]*>/g)) ui[id]=new Element(tag)
+  for(const [tag,id] of (bundle||html).matchAll(/<[^>]*\sid="([^"]+)"[^>]*>/g)) ui[id]=new Element(tag)
   ui.client.value=html.match(/<option value="([^"]+)"/)[1]
   const state={copies:[],requests:[],data:snapshot(),timers:[]}
   const context=vm.createContext({
@@ -46,7 +46,10 @@ function boot() {
     },
     setTimeout:fn=>state.timers.push(fn),clearTimeout(){}
   })
-  for(const [,file] of html.matchAll(/<script defer src="\.\/([^"]+)"/g)) {
+  for(const [,source] of bundle.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+    vm.runInContext(source,context)
+  }
+  for(const [,file] of (bundle||html).matchAll(/<script defer src="\.\/([^"]+)"/g)) {
     vm.runInContext(read(file),context,{filename:file})
   }
   const type=value=>{ui.line.value=value; ui.line.oninput()}
@@ -54,6 +57,23 @@ function boot() {
   const choose=value=>{ui.client.value=value; ui.client.onchange()}
   return {ui,state,type,consent,choose}
 }
+
+test('portable guest invitation can draft, review and copy entirely offline',async()=>{
+  const bundle=fs.readFileSync(__dirname+'/../lab/Afterhours-Guest.html','utf8')
+  const {ui,state,type,consent}=boot(bundle)
+  assert.ok(ui.load.disabled && ui.load.hidden)
+  await ui.ask.onclick()
+  assert.match(state.copies[0],/AH1 \| openclaw/)
+  type(own)
+  assert.ok(ui.copy.disabled)
+  consent(true)
+  await ui.copy.onclick()
+  assert.equal(state.copies[1],own)
+  await ui.share.onclick()
+  assert.ok(state.copies[2].includes(board))
+  assert.ok(!state.copies[2].includes('copper-5'))
+  assert.equal(state.requests.length,0)
+})
 
 function readsOnly(state,count) {
   assert.equal(state.requests.length,count)

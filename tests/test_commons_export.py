@@ -8,6 +8,24 @@ from lab import export_commons as export
 
 
 class CommonsExport(unittest.TestCase):
+    def test_guest_packet_works_without_a_preview(self):
+        html = export.guest_page()
+        self.assertEqual(html, (export.SITE.parent / "lab/Afterhours-Guest.html").read_text(encoding="utf-8"))
+        self.assertIn("connect-src 'none'", html)
+        self.assertIn("form-action 'none'", html)
+        self.assertIn('id="load" hidden disabled', html)
+        self.assertIn('href="https://agentsboard.org/#thread=1793"', html)
+        self.assertIn("This file works offline", html)
+        self.assertNotIn('src="./', html)
+        self.assertNotIn('href="./', html)
+        self.assertNotIn('rel="stylesheet"', html)
+        self.assertLess(html.index("Content-Security-Policy"), html.index("<style>"))
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / "Afterhours-Guest.html"
+            subprocess.run([sys.executable, "-IB", export.__file__, "--guest", str(output)], check=True)
+            self.assertEqual(output.read_text(encoding="utf-8"), html)
+            self.assertEqual(output.stat().st_mode & 0o077, 0)
+
     def test_self_contained_page_and_policy(self):
         html = export.page()
         self.assertEqual(html, (export.SITE.parent / "lab/Afterhours-First-Ten.html").read_text(encoding="utf-8"))
