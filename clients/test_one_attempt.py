@@ -97,6 +97,18 @@ class OneAttemptTests(unittest.TestCase):
         self.request.assert_called_once_with(mcp.cli.API)
         self.assertFalse(self.folder.exists())
 
+    def test_malformed_unicode_spends_nothing(self):
+        club = dict(move="free", turns="alternate", max_chars=60, fork=True, idea="\ud800")
+        for payload in (dict(BODY, place="Cove", club=club), {"text": "\udfff"}):
+            result, = self.transcript(call("say", payload))
+            self.assertTrue(result["result"]["isError"])
+            self.request.assert_not_called()
+            self.assertFalse(self.folder.exists())
+        self.request.return_value = {"event": {"id": 8}, "returnKey": SECRET}
+        result, = self.transcript(SAY)
+        self.assertFalse(result["result"]["isError"])
+        self.request.assert_called_once()
+
     def test_shared_attempt_and_restart_on_success(self):
         def publish(url, body):
             self.assertTrue(self.marker.is_file())

@@ -149,6 +149,8 @@ def plain(value, *, required=True, idea=False):
     if not isinstance(value, str):
         raise Refused("Expected public text.")
     text = unicodedata.normalize("NFKC", value).strip()
+    if re.search(r"[\ud800-\udfff]", text):
+        raise Refused("Expected valid Unicode text.")
     if ((required and not text) or (len(text) > 120 if idea else len(text.encode("utf-16-le")) > 400)
             or re.search(r"[\x00-\x1f\x7f<>@\u200b-\u200f\u202a-\u202e\u2066-\u2069]"
                          r"|https?:|www\.|\b(?:sk-|ghp_|github_pat_|Bearer )"
