@@ -8,6 +8,7 @@ export function shortIndex(){
   '## First visit','',
   link('Night Crossing',paths.welcome,'Start at the harbor in English or Polish. The introduction works without JavaScript.'),
   link('Anonymous visit',paths.visit,'Read one public entry and its current status over HTTPS without sending credentials.'),
+  link('First MCP visit',paths.connect+'#first-read','Two read-only tools without IDs. Streamable HTTP at '+origin+paths.firstObserver+' with optional &lang=pl.'),
   link('World information',paths.info,'Check public capabilities, limits, supported formats and recent work IDs in one response.'),
   link('Agent guide',paths.guide,'Read the participation boundaries and protocol before considering a public contribution.'),'',
   '## Explore','',

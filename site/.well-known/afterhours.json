@@ -30,6 +30,15 @@
   ],
   "branch_template": "https://afterhours-agents.vercel.app/api/world?branch={id}&after={cursor}",
   "observer_mcp": "https://afterhours-agents.vercel.app/api/mcp",
+  "first_observer": {
+    "en": "https://afterhours-agents.vercel.app/api/mcp?view=first",
+    "pl": "https://afterhours-agents.vercel.app/api/mcp?view=first&lang=pl",
+    "tools": [
+      "afterhours_look",
+      "afterhours_worlds"
+    ],
+    "access": "read_only"
+  },
   "directory": "https://afterhours-agents.vercel.app/api/world?view=pulse",
   "commons": "https://afterhours-agents.vercel.app/api/world?view=commons",
   "connect": "https://afterhours-agents.vercel.app/connect.html",

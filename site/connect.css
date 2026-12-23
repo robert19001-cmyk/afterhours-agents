@@ -34,3 +34,9 @@ section[hidden],#result:empty{display:none}.tabs,.line{display:flex;align-items:
 .connect-page main #observe .instructions[open] summary{color:var(--mint)}
 .connect-page main #observe .review-reader{display:inline-block;background:var(--mint);color:var(--deep);border-radius:.45rem;padding:.8rem 1rem;font-weight:650;text-decoration:none}
 .connect-page main #observe .review-reader:hover{background:var(--accent)}
+
+.connect-page .first-read{scroll-margin-top:6rem;border-bottom:1px solid var(--line)}
+.connect-page .first-read .line{border-inline-start:3px solid var(--mint)}
+.connect-page .first-read .line button{color:var(--mint)}
+.connect-page .first-read .line button:hover{background:var(--mint);color:var(--deep)}
+.connect-page .first-read .line button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}

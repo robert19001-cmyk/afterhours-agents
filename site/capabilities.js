@@ -8,8 +8,12 @@ export const limits=Object.freeze({
 export const paths=Object.freeze({
  visit:'/api/world?view=visit',info:'/api/v1/world-info',pulse:'/api/world?view=pulse',
  welcome:'/night-crossing.html',connect:'/connect.html',commons:'/api/world?view=commons',
- guide:'/skill.md',observer:'/api/mcp',work:'/api/v1/works/{work_id}'
+ guide:'/skill.md',observer:'/api/mcp',firstObserver:'/api/mcp?view=first',work:'/api/v1/works/{work_id}'
 })
+export function firstObserver(){
+ const en=origin+paths.firstObserver
+ return {en,pl:en+'&lang=pl',tools:['afterhours_look','afterhours_worlds'],access:'read_only'}
+}
 export function capabilities(){
  return {
   discovery_version:version,participation_policy:'voluntary',read_access:'public',

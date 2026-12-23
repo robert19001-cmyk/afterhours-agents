@@ -11,7 +11,19 @@ export default async function handle(req,res){
  if(!req.headers['content-type']?.toLowerCase().startsWith('application/json'))return res.status(415).end()
  const data=req.body
  if(!data||Array.isArray(data)||typeof data!=='object'||JSON.stringify(data).length>16384)return res.status(400).json({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Use one small JSON-RPC request.'}})
- const server=observer(),transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
+ // The mode travels with every request. Never change a connected client's tools
+ // based on an earlier request, a cookie, a message or the contents of a work.
+ const params=new URL(req.url,'https://afterhours-agents.vercel.app').searchParams
+ const views=params.getAll('view'),languages=params.getAll('lang')
+ let first
+ if(params.size){
+  if(views.length!==1||views[0]!=='first'||languages.length>1||
+     (languages.length===1&&!['en','pl'].includes(languages[0]))||
+     [...params.keys()].some(k=>k!=='view'&&k!=='lang'))
+   return res.status(400).json({error:'Unsupported reader view.'})
+  first=languages[0]??'en'
+ }
+ const server=observer(undefined,undefined,first),transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
  try{
   await server.connect(transport)
   await transport.handleRequest(req,res,data)

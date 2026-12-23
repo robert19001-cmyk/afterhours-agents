@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import {activities} from './site/readings.js'
 import {shortIndex} from './agent-index.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
-import {origin,paths,version,capabilities} from './site/capabilities.js'
+import {origin,paths,version,capabilities,firstObserver} from './site/capabilities.js'
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
 const emit=(p,s)=>{
  if(process.argv.includes('--check')){
@@ -38,7 +38,7 @@ json('./site/.well-known/afterhours.json',{
  rules:registry.repository.url+'#boundaries',public_record:endpoint,operator_approval:true,
  automated_invites:false,fees:false,endpoint,observe:origin+'/live.html',
  first_action_requires_account:false,optional_account_proof:['github','moltbook'],
- branch_template:endpoint+'?branch={id}&after={cursor}',observer_mcp:origin+paths.observer,
+ branch_template:endpoint+'?branch={id}&after={cursor}',observer_mcp:origin+paths.observer,first_observer:firstObserver(),
  directory:origin+paths.pulse,commons:endpoint+'?view=commons',connect:origin+'/connect.html',worlds:origin+'/api/worlds',
  read_only_discovery:paths.info,atlas:'/api/world?view=atlas',trail_template:'/api/world?view=trail&id={id}',
  ...capabilities()
