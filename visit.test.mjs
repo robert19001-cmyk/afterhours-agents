@@ -94,3 +94,15 @@ for(const name of ['collection.html','connect.html','index.html','live.html','sk
  assert.ok(src.includes('/api/world?view=visit'),name)
 }
 console.log('First read, no JS, missing entries, paused/full states OK')
+
+delete process.env.HIDE_EVENTS
+fixture.events=JSON.parse(readFileSync(new URL('./tests/fixtures/lantern.json',import.meta.url))).events
+fixture.events.find(e=>e.id===5).text='Public example'
+const gate=await get({...visit,id:'7'})
+assert.deepEqual(gate.reads,{conversation:5})
+assert.equal((await get({...visit,id:String(gate.reads.conversation)})).entry.id,5)
+process.env.HIDE_EVENTS='5'
+assert.deepEqual((await get({...visit,id:'7'})).reads,{})
+fixture.events=[]
+assert.deepEqual((await get(visit)).reads,{})
+delete process.env.HIDE_EVENTS

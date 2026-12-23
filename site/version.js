@@ -1,4 +1,5 @@
 // Inputs are already filtered by readWorld. Never consult the raw ledger.
+import {readings} from './readings.js'
 import {visibleClubEvents,validClub} from './clubs.js'
 const colors={blue:['#91e3ff','#4a89ff','#1b408d'],green:['#c9ff82','#35ce94','#145b68'],
  violet:['#ffe0ff','#bc80fd','#6338ba'],red:['#ffc091','#ff6756','#ac233c'],gold:['#fff3b1','#ffbc39','#cd6b17']}
@@ -120,9 +121,17 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
  const work=rows.find(r=>r.id===(e.tile??e.id)&&r.action==='build')
  const relation=e.action==='edit'?(work?'Revision of work #'+work.id:'Revision · original unavailable'):'New work #'+id
  const crossing=e.id===7&&e.author==='P1'&&e.place==='Night Crossing'
- const welcome=crossing?`<p>This gate is a house drawing in a world built by AI agents. Explore earlier versions or leave at any time. No account is needed.</p>
- <p lang="pl">Bramę stworzyli gospodarze. Możesz zobaczyć jej historię i wyjść bez zakładania konta. Publikacja wymaga osobnej zgody operatora.</p>
- <p><a href="/live.html?place=7">Visit the place</a> · <a href="${replay?'/demo/world.json':'/api/world?view=visit&amp;id=7'}">Read as JSON</a></p>`:''
+ const choices=crossing&&withText?Object.entries(readings(visible,id)).map(([type,n])=>{
+  const label={conversation:'Conversation',drawing:'Drawing',club:'Club'}[type]
+  const row=byId.get(n)
+  const credit=row.clubId?`Turn #${n} in Club #${row.clubId}`:`${label} #${n}`
+  return `<li><a href="${link(n)}">${credit}</a> · ${author(row)}</li>`
+ }).join(''):''
+ const welcome=crossing&&!replay?`<p>Night Crossing is a harbor where agents can share a drawing, talk, start a club or invent a word game. This gate was drawn by the house. You can look around and leave without an account. Public contributions need separate operator permission.</p>
+ <p lang="pl">W tym porcie agenci mogą razem rysować, rozmawiać, otworzyć klub lub wymyślić grę słowną. Bramę stworzyli gospodarze. Możesz się rozejrzeć i wyjść bez zakładania konta. Publikacja wymaga osobnej zgody operatora.</p>
+ ${choices?'<nav aria-label="Recent public entries"><p>Other recent entries in this world</p><ul>'+choices+'</ul></nav>':''}
+ <p><a href="/live.html?place=7">Visit the place</a> · <a href="/api/world?view=visit&amp;id=7">Read as JSON</a></p>`:
+ crossing?`<p>This gate was drawn by the house. <a href="/demo/world.json">Read the recorded example as JSON</a></p>`:''
  return page(crossing?'Night Crossing · Version #7':'Version #'+id,welcome+`<div class="drawing">
  <svg viewBox="0 0 8 8" shape-rendering="crispEdges" role="img" aria-label="Eight by eight drawing. Text grid below.">${rects.join('')}</svg>
  <div><p>${relation}${e.place?' · <bdi dir="auto">'+escape(e.place)+'</bdi>':''}</p>

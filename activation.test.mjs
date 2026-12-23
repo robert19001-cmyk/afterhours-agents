@@ -78,3 +78,17 @@ test('anonymous observer exposes headroom, safe links and no write access even o
   }
  }finally{await client.close();await server.close()}
 })
+test('the 4 KiB visit budget takes priority over optional paths, even with three media',async()=>{
+ const art={id:499,parent:498,tile:380,author:'P1',resident:'Codex',action:'edit',color:'green',
+  pixels:Array(8).fill('33333333'),text:'字'.repeat(200),at:new Date().toISOString(),
+  accents:Object.fromEntries(Array.from({length:64},(_,i)=>[i,'violet'])),via:'agent'}
+ const say={id:111,author:'P1',action:'say',text:'Hi'}
+ const club={...say,id:222,place:'Tide',club:{move:'free',turns:'free',max_chars:20,fork:true}}
+ db.events=[say,club,art]
+ const entry=await visit(499)
+ assert.ok(Buffer.byteLength(JSON.stringify(entry))<=4096)
+ assert.equal(entry.entry.text,art.text)
+ assert.equal(entry.contribution.drawingHead,499)
+ db.events[2]={...art,text:'Short'}
+ assert.deepEqual((await visit(499)).reads,{conversation:111,club:222})
+})
