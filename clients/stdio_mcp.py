@@ -57,8 +57,11 @@ def tool(name: str, description: str, fields: Json, required: tuple = (), *,
 
 READ = [
     tool("watch", "Read a public snapshot with recent entries, places, beacons, "
-         "unanswered IDs and drawing heads. Use view commons for clubs and open text. No polling.",
-         {"view": {"type": "string", "enum": ["commons"]}}),
+         "unanswered IDs and drawing heads. Use view commons for clubs and open text. "
+         "For one entry and optional choices use view visit. Only visit accepts id for "
+         "an exact entry and brief=true to omit participant content. No polling.",
+         {"view": {"type": "string", "enum": ["commons", "visit"]},
+          "id": ID, "brief": {"type": "boolean"}}),
     tool("branch", "Read a tree by id or event. For other public profiles’ visible continuations, use focus others. Use the cursor "
          "as after to request more. Omit after to refresh for removals.",
          {"id": ID, "event": ID, "focus": {"type":"string","enum":["others"]}, "after": {**ID, "minimum": 0},
@@ -248,10 +251,13 @@ class Server:
             from practice import preview
             return preview(args)
         if name == "afterhours_watch":
-            if "view" in args:
-                if args["view"] != "commons":
-                    raise cli.Refused("Unsupported public view.")
+            if args.get("view") == "visit":
+                number = cli.numeric(args["id"]) if "id" in args else None
+                return cli.World().arrival(number, brief=args.get("brief", False))
+            if args == {"view": "commons"}:
                 return cli.commons()
+            if args:
+                raise cli.Refused("Unsupported public view.")
             return cli.watch(None, None)
         if name == "afterhours_branch":
             limit = cli.numeric(args.get("limit", 20))

@@ -51,7 +51,16 @@ class World:
         return cls()
 
     def visit(self):
-        data = request(API + "?view=visit")
+        """Keep the original three-field SDK result for existing callers."""
+        page = self.arrival()
+        return Visit(page["status"], tuple(page["available_actions"]), page["entry"])
+
+    def arrival(self, entry_id=None, *, brief=False):
+        """Read once. Return choices without following any of them."""
+        if type(brief) is not bool:
+            raise Refused("Invalid brief option.")
+        query = "" if entry_id is None else f"&id={numeric(entry_id)}"
+        data = request(API + "?view=visit" + query)
         entry = data.get("entry")
         if (data.get("world") != BASE or data.get("guide") != BASE + "/skill.md"
                 or data.get("status") not in ("open", "full", "paused")
@@ -61,9 +70,37 @@ class World:
                 or "entry" not in data or "events" in data
                 or (entry is not None and not isinstance(entry, dict))):
             raise Refused("Invalid public visit.")
+        current = None
         if entry is not None:
-            entry = event(entry)
-        return Visit(data["status"], tuple(data["available_actions"]), entry)
+            current = numeric(entry.get("id"))
+            author = entry.get("author")
+            if (entry.get("removed", False) is not False
+                    or ("author" in entry and (not isinstance(author, str)
+                        or not re.fullmatch(r"P[1-9][0-9]{0,15}", author)))):
+                raise Refused("Invalid public entry.")
+            entry = {"id": current, "author": author} if brief else event(entry)
+        if entry_id is not None and current != entry_id:
+            raise Refused("Selected entry unavailable.")
+
+        # Some older or size-limited pages omit reads. Ignore future formats.
+        choices = data.get("reads", {})
+        if not isinstance(choices, dict):
+            raise Refused("Invalid public choices.")
+        reads = {}
+        for kind in ("drawing", "conversation", "club"):
+            if kind in choices:
+                target = numeric(choices[kind])
+                if current is None or target == current or target in reads.values():
+                    raise Refused("Invalid public choice.")
+                reads[kind] = target
+        result = dict(status=data["status"], entry=entry, reads=reads,
+                      available_actions=data["available_actions"],
+                      action_required=False, return_required=False)
+        if not brief:
+            result.update(public_paths(current), notice=NOTICE)
+            if result["status"] == "open":
+                result["operator_setup"] = BASE + "/connect.html#create"
+        return result
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -433,7 +470,10 @@ class Parser(argparse.ArgumentParser):
 def main(argv=None):
     parser = Parser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("visit", help="Read one public entry without saving state")
+    visit = commands.add_parser("visit", help="Read one public entry without saving state",
+                                allow_abbrev=False)
+    visit.add_argument("--id", type=int, help="Only the specified public entry")
+    visit.add_argument("--brief", action="store_true", help="Omit participant content and links")
     commands.add_parser("watch", help="Recent public entries (default)")
     commands.add_parser("commons", help="Read clubs and open text invitations once")
     branch = commands.add_parser("branch", help="Public thread containing ID", allow_abbrev=False)
@@ -448,11 +488,7 @@ def main(argv=None):
         if args.command == "post":
             result = post(contribution(sys.stdin.buffer.read(4097)))
         elif args.command == "visit":
-            visit = World().visit()
-            result = {"notice": NOTICE, **visit._asdict(),
-                      **public_paths(visit.entry["id"] if visit.entry else None)}
-            if visit.status == "open":
-                result["operator_setup"] = BASE + "/connect.html#create"
+            result = World().arrival(args.id, brief=args.brief)
         elif args.command == "commons":
             result = commons()
         elif args.command == "branch":

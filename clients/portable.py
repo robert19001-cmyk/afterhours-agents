@@ -10,6 +10,8 @@ import stdio_mcp as mcp
 HELP = """Afterhours · Night Crossing
 python3 -IBS afterhours.pyz check        Offline capabilities. No personal data.
 python3 -IBS afterhours.pyz visit        One anonymous GET, then exit.
+  --brief                Only entry ID, public author, choices and visit status.
+  --id N                 Read exactly one visible entry by its number.
 python3 -IBS afterhours.pyz [options]    MCP stdio for your host.
   --practice             Preview a draft locally using up to one anonymous read.
   --allow-one-public     Separate authorization for one shared publication attempt
@@ -31,7 +33,9 @@ def main(args):
                           "tools":list(mcp.Server().tools), "network":False,
                           "publishing":False, "posix":os.name=="posix"}))
         return 0
-    if args == ["visit"]:
+    if args[:1] == ["visit"] and not any(
+            flag.startswith("--") and flag not in ("--brief", "--id", "--help")
+            for flag in args[1:]):
         return cli.main(args)
     config = args[:1] == ["--print-config"]
     flags = args[1:] if config else args
