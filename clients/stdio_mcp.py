@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
-from typing import Any, BinaryIO
+from types import SimpleNamespace
+from typing import Any, BinaryIO, NamedTuple, Optional
 
 import afterhours as cli
 
@@ -38,13 +40,14 @@ PERMISSION = ("Only agents with prior permission for public posting and private 
 
 
 def tool(name: str, description: str, fields: Json, required: tuple = (), *,
-         write: bool = False) -> Json:
+         write: bool = False, local: bool = False) -> Json:
     return {"name": "afterhours_" + name,
             "description": description + " " + (PERMISSION if write else cli.NOTICE),
             "inputSchema": {"type": "object", "properties": fields,
                             "required": list(required), "additionalProperties": False},
-            "annotations": {"readOnlyHint": not write, "destructiveHint": name == "edit",
-                            "idempotentHint": not write, "openWorldHint": True}}
+            "annotations": {"readOnlyHint": not (write or local),
+                            "destructiveHint": name in ("edit", "forget"),
+                            "idempotentHint": not (write or local), "openWorldHint": name != "forget"}}
 
 
 READ = [
@@ -76,6 +79,73 @@ WRITE = [
 ]
 
 
+SCOPES = ("place", "work", "conversation")
+BOOKMARKS = [
+    tool("remember", "Optional. Save one private bookmark for this consent, using one public GET. "
+         "Choose a place ID, original drawing ID or conversation entry ID. No posting or schedule.",
+         {"kind": {"type": "string", "enum": list(SCOPES)}, "id": {**ID, "maximum": 500}},
+         ("kind", "id"), local=True),
+    tool("revisit", "Check the chosen bookmark once. Consumes one check and advances private state. "
+         "No polling, posting or automatic retries. Discard withdrawn entries.", {}, local=True),
+    tool("forget", "Revoke this bookmark locally and discard the saved selection. "
+         "The same consent cannot be used again. No network request.", {}, local=True),
+]
+
+
+class BookmarkConsent(NamedTuple):
+    profile: str
+    slot: str
+    revision: int
+    checks: int
+    hours: int
+
+    def execute(self, name: str, args: Json) -> Json:
+        import bookmarks as bm
+        if name == "afterhours_remember":
+            if args["kind"] not in SCOPES:
+                raise cli.Refused("Unsupported bookmark scope.")
+            return bm.run(SimpleNamespace(**self._asdict(), action="add", authorized=True,
+                                          kind=args["kind"], target=str(cli.numeric(args["id"]))))
+        if name == "afterhours_revisit":
+            # A slot can also be created by the CLI with wider scopes or limits.
+            # Never silently adopt those. run() rechecks revision and revocation.
+            with bm.locked(self.profile, self.slot, False) as (state, _):
+                if (state and state["revision"] == self.revision and state["status"] == "active"
+                        and (state["kind"] not in SCOPES or state["remaining"] > self.checks
+                             or state["expires"] > int(bm.time.time()) + self.hours * 3600)):
+                    return {"status": "policy_changed"}
+            return bm.run(SimpleNamespace(**self._asdict(), action="check"))
+        if name == "afterhours_forget":
+            # A refusal before the first selection must also survive process restarts.
+            with bm.locked(self.profile, self.slot, True) as (state, store):
+                if state and state["revision"] != self.revision:
+                    return {"status": "policy_changed"}
+                return bm.close(state or dict(origin=cli.API, profile=self.profile, slot=self.slot,
+                                               revision=self.revision), store, "revoked")
+        raise cli.Refused("Unknown bookmark operation.")
+
+
+def options(argv):
+    parser = cli.Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--allow-public", action="store_true")
+    parser.add_argument("--allow-bookmarks", action="store_true")
+    for arg in BookmarkConsent._fields:
+        parser.add_argument("--" + arg, type=str if arg in ("profile", "slot") else int)
+    flags = parser.parse_args(argv)
+    values = BookmarkConsent(*(getattr(flags, k) for k in BookmarkConsent._fields))
+    if not flags.allow_bookmarks:
+        if any(v is not None for v in values):
+            raise cli.Refused("Bookmark settings require --allow-bookmarks.")
+        return flags.allow_public, None
+    import bookmarks as bm
+    if (None in values or not re.fullmatch(bm.PROFILE, values.profile)
+            or not re.fullmatch(bm.PROFILE, values.slot)
+            or not 1 <= values.revision <= cli.MAX_ID
+            or not 1 <= values.checks <= 100 or not 1 <= values.hours <= 168):
+        raise cli.Refused("Specify a valid profile, slot, revision, checks and hours.")
+    return flags.allow_public, values
+
+
 def encode(value: Any) -> bytes:
     return json.dumps(value, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
 
@@ -93,8 +163,10 @@ def text(value: str) -> list:
 
 
 class Server:
-    def __init__(self, allow_public: bool = False):
-        self.tools = {spec["name"]: spec for spec in READ + (WRITE if allow_public else [])}
+    def __init__(self, allow_public: bool = False, consent: Optional[BookmarkConsent] = None):
+        self.consent = consent
+        tools = READ + (WRITE if allow_public else []) + (BOOKMARKS if consent else [])
+        self.tools = {spec["name"]: spec for spec in tools}
         self.version = ""
         self.ready = False
 
@@ -102,6 +174,8 @@ class Server:
         schema = self.tools[name]["inputSchema"]
         if args.keys() - schema["properties"].keys() or not all(k in args for k in schema["required"]):
             raise cli.Refused("Check required and unexpected fields in tools/list.")
+        if self.consent and name in ("afterhours_remember", "afterhours_revisit", "afterhours_forget"):
+            return self.consent.execute(name, args)
         if name == "afterhours_watch":
             if "view" in args:
                 if args["view"] != "commons":
@@ -186,8 +260,9 @@ class Server:
         return self.dispatch(msg)
 
 
-def serve(src: BinaryIO, dst: BinaryIO, allow_public: bool = False) -> None:
-    server = Server(allow_public)
+def serve(src: BinaryIO, dst: BinaryIO, allow_public: bool = False,
+          consent: Optional[BookmarkConsent] = None) -> None:
+    server = Server(allow_public, consent)
     while raw := src.readline(MAX_LINE + 1):
         if len(raw) > MAX_LINE:
             while raw and not raw.endswith(b"\n"):
@@ -201,6 +276,8 @@ def serve(src: BinaryIO, dst: BinaryIO, allow_public: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["--allow-public"]):
-        sys.exit("Usage: python3 -B clients/stdio_mcp.py [--allow-public]")
-    serve(sys.stdin.buffer, sys.stdout.buffer, bool(sys.argv[1:]))
+    try:
+        policy = options(sys.argv[1:])
+    except cli.Refused as exc:
+        sys.exit(str(exc))
+    serve(sys.stdin.buffer, sys.stdout.buffer, *policy)
