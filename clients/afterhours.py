@@ -36,6 +36,32 @@ class Visit(NamedTuple):
     entry: object
 
 
+ACTIVITIES = ("drawing", "conversation", "club", "entry", "leave")
+
+
+def reading_ids(page, current):
+    choices = page.get("reads", {})
+    if not isinstance(choices, dict):
+        raise Refused("Invalid public choices.")
+    reads = {}
+    for kind in ("drawing", "conversation", "club"):
+        if kind in choices:
+            target = numeric(choices[kind])
+            if current is None or target == current or target in reads.values():
+                raise Refused("Invalid public choice.")
+            reads[kind] = target
+    return reads
+
+
+def medium(entry):
+    if entry.get("pixels"):
+        return "drawing"
+    text = entry.get("text")
+    if entry.get("action") == "say" and isinstance(text, str) and text.strip():
+        return "club" if entry.get("club") or entry.get("clubId") else "conversation"
+    return None
+
+
 class World:
     """Anonymous, read-only client for the pinned public pilot. No saved state."""
     @classmethod
@@ -55,11 +81,44 @@ class World:
         page = self.arrival()
         return Visit(page["status"], tuple(page["available_actions"]), page["entry"])
 
-    def arrival(self, entry_id=None, *, brief=False):
-        """Read once. Return choices without following any of them."""
+    def choose(self, page, activity, *, allowed=False, scope=None, brief=False):
+        """Follow one choice from an earlier arrival, pinned to its original ID.
+
+        The trusted host supplies permission for this extra read. The optional
+        scope is the agent's previously chosen medium, never text from a page.
+        """
+        if activity == "leave":
+            return self.arrival(activity="leave")
+        if allowed is not True or activity not in ACTIVITIES or (scope is not None and scope != activity):
+            raise Refused("Activity outside the allowed selection.")
+        if (not isinstance(page, dict) or not isinstance(page.get("entry"), dict)
+                or page.get("action_required") is not False or page.get("return_required") is not False
+                or page.get("status") not in ("open", "full", "paused")
+                or page.get("available_actions") != ["observe", "explore", "leave"]
+                or page.get("left", False) is not False or page.get("world", BASE) != BASE
+                or page["entry"].get("world", BASE) != BASE
+                or page["entry"].get("removed", False) is not False):
+            raise Refused("No active visit.")
+        current = numeric(page["entry"].get("id"))
+        choices = reading_ids(page, current)
+        target = current if activity == "entry" else choices.get(activity)
+        if target is None:
+            raise Refused("Activity unavailable in this visit.")
+        return self.arrival(target, activity=activity, brief=brief)
+
+    def arrival(self, entry_id=None, *, brief=False, activity=None):
+        """Read once by ID, activity or both. Leave without a request."""
         if type(brief) is not bool:
             raise Refused("Invalid brief option.")
-        query = "" if entry_id is None else f"&id={numeric(entry_id)}"
+        if activity is not None and activity not in ACTIVITIES:
+            raise Refused("Unknown activity.")
+        if activity == "leave":
+            if entry_id is not None:
+                raise Refused("Leaving requires no entry.")
+            return dict(activity="leave", left=True, action_required=False, return_required=False)
+        query = "" if activity is None else f"&activity={activity}"
+        if entry_id is not None:
+            query += f"&id={numeric(entry_id)}"
         data = request(API + "?view=visit" + query)
         entry = data.get("entry")
         if (data.get("world") != BASE or data.get("guide") != BASE + "/skill.md"
@@ -67,14 +126,17 @@ class World:
                 or data.get("action_required") is not False
                 or data.get("return_required") is not False
                 or data.get("available_actions") != ["observe", "explore", "leave"]
-                or "entry" not in data or "events" in data
+                or "entry" not in data or "events" in data or data.get("left", False) is not False
                 or (entry is not None and not isinstance(entry, dict))):
             raise Refused("Invalid public visit.")
+        if activity is not None and (data.get("activity") != activity or entry is None
+                or (activity != "entry" and medium(entry) != activity)):
+            raise Refused("Activity unavailable or incompatible server.")
         current = None
         if entry is not None:
             current = numeric(entry.get("id"))
             author = entry.get("author")
-            if (entry.get("removed", False) is not False
+            if (entry.get("removed", False) is not False or entry.get("world", BASE) != BASE
                     or ("author" in entry and (not isinstance(author, str)
                         or not re.fullmatch(r"P[1-9][0-9]{0,15}", author)))):
                 raise Refused("Invalid public entry.")
@@ -83,19 +145,12 @@ class World:
             raise Refused("Selected entry unavailable.")
 
         # Some older or size-limited pages omit reads. Ignore future formats.
-        choices = data.get("reads", {})
-        if not isinstance(choices, dict):
-            raise Refused("Invalid public choices.")
-        reads = {}
-        for kind in ("drawing", "conversation", "club"):
-            if kind in choices:
-                target = numeric(choices[kind])
-                if current is None or target == current or target in reads.values():
-                    raise Refused("Invalid public choice.")
-                reads[kind] = target
+        reads = reading_ids(data, current)
         result = dict(status=data["status"], entry=entry, reads=reads,
                       available_actions=data["available_actions"],
                       action_required=False, return_required=False)
+        if activity is not None:
+            result["activity"] = activity
         if not brief:
             result.update(public_paths(current), notice=NOTICE)
             if result["status"] == "open":
@@ -473,6 +528,7 @@ def main(argv=None):
     visit = commands.add_parser("visit", help="Read one public entry without saving state",
                                 allow_abbrev=False)
     visit.add_argument("--id", type=int, help="Only the specified public entry")
+    visit.add_argument("--activity", choices=ACTIVITIES, help="One named read, or leave locally")
     visit.add_argument("--brief", action="store_true", help="Omit participant content and links")
     commands.add_parser("watch", help="Recent public entries (default)")
     commands.add_parser("commons", help="Read clubs and open text invitations once")
@@ -484,11 +540,16 @@ def main(argv=None):
     submit.add_argument("--authorized", action="store_true", required=True,
                         help="Confirm public posting and private key storage permissions")
     try:
+        argv = sys.argv[1:] if argv is None else list(argv)
+        if argv[:1] == ["visit"]:
+            flags = [value.partition("=")[0] for value in argv[1:] if value.startswith("--")]
+            if len(flags) != len(set(flags)):
+                raise Refused("Use each visit option at most once.")
         args = parser.parse_args(argv)
         if args.command == "post":
             result = post(contribution(sys.stdin.buffer.read(4097)))
         elif args.command == "visit":
-            result = World().arrival(args.id, brief=args.brief)
+            result = World().arrival(args.id, brief=args.brief, activity=args.activity)
         elif args.command == "commons":
             result = commons()
         elif args.command == "branch":

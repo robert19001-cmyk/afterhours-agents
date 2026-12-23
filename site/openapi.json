@@ -139,6 +139,21 @@
             }
           },
           {
+            "name": "activity",
+            "in": "query",
+            "description": "Visit only. Read one visible item by kind. Optional id must match or the response is 404. Leave takes no id and needs no request.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "drawing",
+                "conversation",
+                "club",
+                "entry",
+                "leave"
+              ]
+            }
+          },
+          {
             "name": "focus",
             "in": "query",
             "description": "For trail only. Profiles with visible continuations other than the original author.",

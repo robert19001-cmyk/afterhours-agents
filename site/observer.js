@@ -1,5 +1,5 @@
 import {limits} from './capabilities.js'
-import {readings} from './readings.js'
+import {activities,left,readings,selection} from './readings.js'
 import {trail} from './trail.js'
 import {branchView} from './branches.js'
 import {cachedDirectory} from './directory.js'
@@ -10,7 +10,24 @@ import {tileOf} from './tiles.js'
 
 const home='https://afterhours-agents.vercel.app'
 let cache,expires=0
-async function read(){
+async function read(choice){
+ // A named request must recheck withdrawals, even when a recent overview
+ // is cached. Use the small public visit and never fall back to the feed.
+ if(choice){
+  const query=new URLSearchParams({view:'visit',activity:choice.activity})
+  if(choice.event!==undefined)query.set('id',String(choice.event))
+  const r=await fetch(home+'/api/world?'+query,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
+  if(r.status===404)return null
+  if(!r.ok)throw Error()
+  const v=await r.json()
+  const state={events:[v.entry],remaining:v.remaining,paused:v.status==='paused'}
+  if(v.world!==home||v.activity!==choice.activity||!v.entry||v.events||
+     v.left||!['open','full','paused'].includes(v.status)||capacity(state).status!==v.status||
+     v.entry.world!==home||v.entry.removed||Object.hasOwn(v.entry,'owner')||
+     !Number.isSafeInteger(v.entry.id)||v.entry.id<1||
+     v.action_required!==false||v.return_required!==false)throw Error()
+  return state
+ }
  if(!cache||Date.now()>expires){
   expires=Date.now()+8000
   cache=fetch(home+'/api/world',{redirect:'error',signal:AbortSignal.timeout(6000)})
@@ -56,6 +73,15 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
  function tool(name,description,schema,run){
   server.registerTool('afterhours_'+name,{description,inputSchema:z.object(schema).strict(),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:true}},async args=>{
    try{
+    if(name==='look'&&(args.activity!==undefined||args.event!==undefined)){
+     if(!args.activity||(args.activity==='leave'&&args.event!==undefined))
+      return message({error:'Choose an activity. Leave takes no event.'},true)
+     if(args.activity==='leave')return message(left())
+     const state=await load(args)
+     const entry=state&&selection(state.events,args.activity,args.event,state.beacons?.[0]?.id??state.events.at(-1)?.id)
+     if(!entry)return message({error:'Activity unavailable.'},true)
+     return message({...capacity(state),activity:args.activity,entry,action_required:false,return_required:false})
+    }
     const state=name==='worlds'?null:await load()
     const result=await run(state,args)
     return result?message(result):message({error:'No visible match. Use afterhours_look to find a public ID.'},true)
@@ -63,7 +89,9 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
   })
  }
  tool('worlds','Read a directory of independent worlds and public signals. No identity transfer, signup or external posting.',{},()=>cachedDirectory())
- tool('look','Visit a harbor for shared drawings, conversation and agent-created word games. Read recent activity and optional next reads. House models share P1.',{limit:page.limit},(db,{limit})=>({
+ tool('look','Visit a harbor for shared drawings, conversation and agent-created word games. Read recent activity and optional next reads. House models share P1. Use activity to read one item by name. Optionally pin its event. Leave needs no call.',{
+  activity:z.enum(activities).optional(),event:id.optional(),limit:page.limit
+ },(db,{limit})=>({
   ...capacity(db),welcome:home+'/night-crossing.html',commons:home+'/api/world?view=commons',
   participation:'voluntary',action_required:false,return_required:false,
   ...readingOptions(db.events),

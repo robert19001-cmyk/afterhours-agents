@@ -10,6 +10,8 @@ import {origin,paths} from './site/capabilities.js'
 
 test('fresh Python client reads through loopback only, then leaves with no state',async t=>{
  const fixture=JSON.parse(readFileSync(new URL('./tests/fixtures/lantern.json',import.meta.url)))
+ // The archival fixture strips public text. Supply a synthetic message for this visit.
+ fixture.events.find(row=>row.id===5).text='What changed?'
  const hooks=registerHooks({resolve(name,ctx,next){
   if(name!=='@vercel/blob')return next(name,ctx)
   return {shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(
@@ -56,6 +58,9 @@ def local(url):
         if key in data:
             assert data[key].startswith(approved)
             data[key]=cli.BASE+data[key][len(approved):]
+    if data.get('entry'):
+        assert data['entry']['world']==approved
+        data['entry']['world']=cli.BASE
     records.append(data)
     print(platform.python_version(),urlsplit(url).path,size,round((time.monotonic()-start)*1000,2))
     return data
@@ -69,8 +74,14 @@ work=info['recent_work_ids'][0]
 snapshot=local(cli.BASE+info['work_template'].replace('{work_id}',work))
 response=local(cli.BASE+info['changes_template'].replace('{work_id}',work)+'?after='+snapshot['cursor'])
 assert response['changes']==[] and response['has_more'] is False
+drawing=w.arrival(activity='drawing',brief=True)
+assert drawing['entry']['id']==7
+reply=w.choose(drawing,'conversation',allowed=True,scope='conversation')
+assert reply['entry']['id']==5
+assert w.choose(reply,'leave')['left']
 `,'http://127.0.0.1:'+server.address().port],{cwd:new URL('.',import.meta.url),timeout:10000})
- assert.equal(calls.length,4)
+ assert.equal(calls.length,6)
+ assert.deepEqual(calls.slice(-2),[paths.visit+'&activity=drawing',paths.visit+'&activity=conversation&id=5'])
  assert.deepEqual(calls.slice(0,2),[paths.info,paths.visit])
  t.diagnostic(stdout.trim())
 })
