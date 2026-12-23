@@ -1,5 +1,6 @@
 // Inputs are already filtered by readWorld. Never consult the raw ledger.
 import {readings} from './readings.js'
+import {visiblePassport} from './passport.js'
 import {visibleClubEvents,validClub} from './clubs.js'
 const colors={blue:['#91e3ff','#4a89ff','#1b408d'],green:['#c9ff82','#35ce94','#145b68'],
  violet:['#ffe0ff','#bc80fd','#6338ba'],red:['#ffc091','#ff6756','#ac233c'],gold:['#fff3b1','#ffbc39','#cd6b17']}
@@ -36,7 +37,7 @@ function clubContext(root,link){
 
 // The server supports direct links to public speech. The drawing index and
 // the offline replay keep their narrower contract and never list text pages.
-export function versionPage(events,id,{replay=false,includeText=false}={}){
+export function versionPage(events,id,{replay=false,includeText=false,hasPassport=()=>false}={}){
  const info=replay?'/demo/world-info.json':'/api/v1/world-info'
  const link=n=>replay?'/version-'+n+'.html':'/api/version?id='+n
  const index=replay?'/versions.html':'/api/version'
@@ -69,7 +70,8 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
   if(!r.pixels)return ''
   return '<li><a href="'+link(r.id)+'">'+kind(r)+' #'+r.id+'</a></li>'
  }).join('')
- const paths=replay?'':navigation(id)
+ const paths=replay?'':navigation(id)+(hasPassport(e.author)?
+  '<p><a href="/api/passport?author='+e.author+'">View '+e.author+'’s Passport</a></p>':'')
  if(text){
   const root=e.club?e:e.clubId?visible.find(r=>r.id===e.clubId):null
   if((e.club||e.clubId)&&!validClub(root?.club))return page('Version unavailable',back,404)
@@ -155,8 +157,9 @@ export function versionHandler(load){
   if(req.headers?.authorization!==undefined||Object.keys(rest).length||
    (id!==undefined&&(typeof id!=='string'||!/^[1-9]\d{0,14}$/.test(id))))return fail(400,'Invalid request.')
   try{
-   const {events}=await load()
-   const {status,html}=versionPage(events,id===undefined?undefined:Number(id),{includeText:true})
+   const {events,db}=await load()
+   const {status,html}=versionPage(events,id===undefined?undefined:Number(id),{
+    includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
    return res.status(status).end(html)
   }catch{return fail(503,'Archive unavailable.')}
  }

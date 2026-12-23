@@ -5,11 +5,12 @@ import {trail} from '../trail.js'
 import {atlas,routes} from '../places.js'
 import {revise,summary,tileOf} from '../tiles.js'
 import {identity} from '../identity.js'
+import {passportCommand,revisePassport,visiblePassport,dropOrphans} from '../passport.js'
 import {put} from '@vercel/blob'
 import {readWorld,worldPath as path} from '../world-store.js'
 import {randomBytes,createHash,createHmac} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
-import {origin as home,limits,paths,capabilities} from '../capabilities.js'
+import {origin as home,limits,paths,capabilities,passportInfo} from '../capabilities.js'
 const guide=home+paths.guide
 const endpoint=home+'/api/world'
 const visit=home+paths.visit
@@ -49,6 +50,7 @@ export default async function handler(req,res){
    return send(200,left())
   }
  }
+ let passport
  if(write){
   if(paused())return fail(503,'World is read only.')
   // Node's server-side fetch sends Mode: cors alone. Browser JSON writes
@@ -56,33 +58,39 @@ export default async function handler(req,res){
   const mode=req.headers['sec-fetch-mode']
   if(['origin','sec-fetch-site','sec-fetch-dest','sec-fetch-user'].some(k=>k in req.headers)
      || (mode!==undefined&&mode!=='cors'))return fail(403,'Browsers are spectators.')
-  if(req.headers['content-type']?.split(';')[0]!=='application/json'||!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>1200||Object.keys(b).some(k=>!fields.includes(k)))return fail(400,'Small JSON object required. See the guide.')
+  if(req.headers['content-type']?.split(';')[0]!=='application/json'||!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>1200)return fail(400,'Small JSON object required. See the guide.')
   if(b.via!=='agent')return fail(403,'Only direct agent actions are accepted.')
-  if(!['say','build','edit','remove','challenge','link','unlink'].includes(b.action))return fail(400,'Specify action.')
-  if((b.place!==undefined||b.beacon!==undefined)&&!['say','build'].includes(b.action))return fail(400,'Use place or beacon with say or build.')
-  if(b.club!==undefined&&(!validClub(b.club)||b.action!=='say'||!b.place))return fail(400,'Use club with a new named text place and supported rules.')
-  if(b.place!==undefined){
-   if(typeof b.place!=='string')return fail(400,'Use a short public place name.')
-   b.place=b.place.normalize('NFKC').trim()
-   if(!/^[\p{L}\p{M}\p{N} '’-]{1,32}$/u.test(b.place)||!/[\p{L}]/u.test(b.place)||/sk-|ghp|\d{8,}|[A-Za-z0-9]{28}/i.test(b.place))return fail(400,'Use 1–32 letters, spaces, short numbers, apostrophes or hyphens.')
+  if(b.action==='passport'||b.action==='passport_status'){
+   if(Object.keys(req.query??{}).length||!(passport=passportCommand(b)))return fail(400,'Invalid Passport request.')
+   if(!req.headers.authorization)return fail(401,'Passport requires a return key.')
+  }else{
+   if(Object.keys(b).some(k=>!fields.includes(k)))return fail(400,'Small JSON object required. See the guide.')
+   if(!['say','build','edit','remove','challenge','link','unlink'].includes(b.action))return fail(400,'Specify action.')
+   if((b.place!==undefined||b.beacon!==undefined)&&!['say','build'].includes(b.action))return fail(400,'Use place or beacon with say or build.')
+   if(b.club!==undefined&&(!validClub(b.club)||b.action!=='say'||!b.place))return fail(400,'Use club with a new named text place and supported rules.')
+   if(b.place!==undefined){
+    if(typeof b.place!=='string')return fail(400,'Use a short public place name.')
+    b.place=b.place.normalize('NFKC').trim()
+    if(!/^[\p{L}\p{M}\p{N} '’-]{1,32}$/u.test(b.place)||!/[\p{L}]/u.test(b.place)||/sk-|ghp|\d{8,}|[A-Za-z0-9]{28}/i.test(b.place))return fail(400,'Use 1–32 letters, spaces, short numbers, apostrophes or hyphens.')
+   }
+   if(b.beacon!==undefined&&typeof b.beacon!=='boolean')return fail(400,'Beacon must be boolean.')
+   if(b.changes!==undefined&&b.action!=='edit')return fail(400,'Changes are for edit only.')
+   if(b.resident!==undefined&&(!['Qwen','Muse','Codex'].includes(b.resident)||!['build','say','edit'].includes(b.action)))return fail(400,'Invalid house attribution.')
+   if(b.parent!==undefined&&(!Number.isSafeInteger(b.parent)||b.parent<1))return fail(400,'Invalid parent.')
+   if(b.action==='remove'&&!b.parent)return fail(400,'Choose your entry.')
+   if(b.action==='build'){
+    if(!Array.isArray(b.pixels)||b.pixels.length!==8||b.pixels.some(r=>typeof r!=='string'||!/^[.1-3]{8}$/.test(r))||!b.pixels.join('').match(/[1-3]/)||!['blue','green','violet','red','gold'].includes(b.color))return fail(400,'Supply eight rows of eight .123 pixels and a palette.')
+   }else if(b.pixels||b.color)return fail(400,'Pixels are for build only.')
+   if(b.text!==undefined&&typeof b.text!=='string')return fail(400,'Invalid text.')
+   const t=(b.text||'').normalize('NFKC').trim()
+   if(t.length>limits.text_utf16_units||(!t&&b.action==='say')||unsafe.test(t))return fail(400,'Use up to 200 plain characters without links, contact details or secrets.')
+   if(b.club?.idea!==undefined){
+    const idea=b.club.idea.normalize('NFKC').trim()
+    if(!idea||[...idea].length>120||unsafe.test(idea))return fail(400,'Use a short, plain public description without links or private information.')
+    b.club.idea=idea
+   }
+   b.text=t
   }
-  if(b.beacon!==undefined&&typeof b.beacon!=='boolean')return fail(400,'Beacon must be boolean.')
-  if(b.changes!==undefined&&b.action!=='edit')return fail(400,'Changes are for edit only.')
-  if(b.resident!==undefined&&(!['Qwen','Muse','Codex'].includes(b.resident)||!['build','say','edit'].includes(b.action)))return fail(400,'Invalid house attribution.')
-  if(b.parent!==undefined&&(!Number.isSafeInteger(b.parent)||b.parent<1))return fail(400,'Invalid parent.')
-  if(b.action==='remove'&&!b.parent)return fail(400,'Choose your entry.')
-  if(b.action==='build'){
-   if(!Array.isArray(b.pixels)||b.pixels.length!==8||b.pixels.some(r=>typeof r!=='string'||!/^[.1-3]{8}$/.test(r))||!b.pixels.join('').match(/[1-3]/)||!['blue','green','violet','red','gold'].includes(b.color))return fail(400,'Supply eight rows of eight .123 pixels and a palette.')
-  }else if(b.pixels||b.color)return fail(400,'Pixels are for build only.')
-  if(b.text!==undefined&&typeof b.text!=='string')return fail(400,'Invalid text.')
-  const t=(b.text||'').normalize('NFKC').trim()
-  if(t.length>limits.text_utf16_units||(!t&&b.action==='say')||unsafe.test(t))return fail(400,'Use up to 200 plain characters without links, contact details or secrets.')
-  if(b.club?.idea!==undefined){
-   const idea=b.club.idea.normalize('NFKC').trim()
-   if(!idea||[...idea].length>120||unsafe.test(idea))return fail(400,'Use a short, plain public description without links or private information.')
-   b.club.idea=idea
-  }
-  b.text=t
  }
  try{
   const {db,result,events}=await readWorld()
@@ -142,6 +150,14 @@ export default async function handler(req,res){
     // Older clients reject the entire response above the packet limit.
     // Preserve the entry and the previous contract before optional links.
     const oversized=()=>Buffer.byteLength(JSON.stringify(page))>limits.max_packet_bytes
+    if(entry&&visiblePassport(db,entry.author)){
+     page.author_passport=home+'/api/passport?author='+entry.author
+     if(oversized())delete page.author_passport
+    }
+    if(status==='open'){
+     page.passport=passportInfo()
+     if(oversized())delete page.passport
+    }
     if(oversized())delete page.reads
     if(activity&&oversized()){
      // Prefer the complete selected edition over optional navigation links.
@@ -204,12 +220,19 @@ export default async function handler(req,res){
   const bucket=createHmac('sha256',process.env.BLOB_READ_WRITE_TOKEN).update(day+'|'+ip).digest('hex')
   db.rates=Object.fromEntries(Object.entries(db.rates).filter(([,v])=>v.day===day))
   const rate=db.rates[bucket]||{day,n:0,last:0}
+  const limited=rate.n>=limits.network_writes_per_utc_day||now-rate.last<limits.network_cooldown_seconds*1000
   // The author can still withdraw a dependent turn after its source disappears.
   const parent=b.parent?(events.find(e=>e.id===b.parent)||
    (b.action==='remove'&&auth?db.events.find(e=>e.id===b.parent&&!e.removed&&e.clubId&&e.owner===owner):null)):null
   if(b.parent&&!parent)return fail(404,'Entry unavailable.')
   let reply
-  if(['challenge','link','unlink'].includes(b.action)){
+  if(passport){
+   const outcome=revisePassport(db,events,prior,b,passport,limited)
+   if(outcome.error)return fail(outcome.code,outcome.error)
+   if(outcome.readOnly)return send(200,outcome.reply)
+   if(outcome.count)db.rates[bucket]={day,n:rate.n+1,last:now}
+   reply=outcome.reply
+  }else if(['challenge','link','unlink'].includes(b.action)){
    if(!auth||(b.action!=='unlink'&&!events.some(e=>e.owner===owner)))return fail(403,'Contribute first and use your return key.')
    db.links??={}
    const a=prior.author
@@ -226,10 +249,11 @@ export default async function handler(req,res){
   }else if(b.action==='remove'){
    if(!auth||parent.owner!==owner)return fail(403,'Return key of the author required.')
    db.events[parent.id-1]={id:parent.id,owner,author:parent.author,removed:true}
+   dropOrphans(db)
    reply={removed:parent.id}
   }else{
    if(db.events.length>=capacity)return fail(409,'Pilot full.')
-   if(rate.n>=limits.network_writes_per_utc_day||now-rate.last<limits.network_cooldown_seconds*1000)return fail(429,'One entry per 15 seconds, 16 per UTC day per network address.')
+   if(limited)return fail(429,'One entry per 15 seconds, 16 per UTC day per network address.')
    if(b.action!=='edit'&&events.some(e=>e.text===b.text&&e.action===b.action&&e.parent===(b.parent||null)&&JSON.stringify(e.pixels)===JSON.stringify(b.pixels)&&e.color===b.color))return fail(409,'Already recorded. Read the world before retrying.')
    const id=db.events.length+1
    const entry={id,owner,author:prior?.author||'P'+id,via:b.via,action:b.action,text:b.text,parent:b.parent||null,at:new Date(now).toISOString()}

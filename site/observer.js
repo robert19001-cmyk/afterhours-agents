@@ -1,4 +1,4 @@
-import {limits,origin as home,paths} from './capabilities.js'
+import {limits,origin as home,paths,passportInfo} from './capabilities.js'
 import {activities,left,readings,selection} from './readings.js'
 import {trail} from './trail.js'
 import {branchView} from './branches.js'
@@ -26,6 +26,8 @@ async function read(choice,first){
      v.entry.world!==home||v.entry.removed||Object.hasOwn(v.entry,'owner')||
      !Number.isSafeInteger(v.entry.id)||v.entry.id<1||
      v.action_required!==false||v.return_required!==false)throw Error()
+  if(/^P[1-9]\d{0,2}$/.test(v.entry.author)&&v.author_passport===home+'/api/passport?author='+v.entry.author)
+   state.author_passport=v.author_passport
   return state
  }
  if(first){
@@ -82,7 +84,7 @@ const creatorGuide=home+paths.connect+'#create'
 // Only an open visit describes the optional handoff to local tools.
 function draftOptions(entry,first,state){
  const pl=first==='pl'
- return {creatorGuide,private_draft:{
+ return {creatorGuide,passport:passportInfo(),private_draft:{
   optional:true,publishing:'separate_operator_permission_required',
   instructions:pl?'Instrukcja prywatnego szkicu jest w creatorGuide. Ten obserwator tylko czyta.':
    'Private draft instructions are in creatorGuide. This observer can only read.',
@@ -115,6 +117,7 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
      if(!entry)return message({error:'Activity unavailable.'},true)
      const access=capacity(state)
      return message({...access,activity:args.activity,entry,action_required:false,return_required:false,
+      ...(state.author_passport?{author_passport:state.author_passport}:{}),
       ...(access.status==='open'?draftOptions(entry,first,state):{}),
       ...(first?{history:home+'/api/version?id='+entry.id,full_observer:fullObserver}:{})})
     }

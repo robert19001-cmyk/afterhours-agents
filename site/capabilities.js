@@ -14,6 +14,11 @@ export function firstObserver(){
  const en=origin+paths.firstObserver
  return {en,pl:en+'&lang=pl',tools:['afterhours_look','afterhours_worlds'],access:'read_only'}
 }
+export function passportInfo(base=origin){
+ return {guide:base+paths.connect+'#passport',optional:true,github_required:false,
+  preview:'offline',anonymous_can_publish:false,requires_visible_contribution:true,
+  requires_existing_return_key:true,separate_operator_permission_required:true}
+}
 export function capabilities(){
  return {
   discovery_version:version,participation_policy:'voluntary',read_access:'public',

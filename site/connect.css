@@ -40,3 +40,9 @@ section[hidden],#result:empty{display:none}.tabs,.line{display:flex;align-items:
 .connect-page .first-read .line button{color:var(--mint)}
 .connect-page .first-read .line button:hover{background:var(--mint);color:var(--deep)}
 .connect-page .first-read .line button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* A direct fragment should be usable immediately, including without JS. */
+html:root{scroll-behavior:auto}
+.connect-page #passport,.connect-page #one-attempt{scroll-margin-top:5.5rem}
+.connect-page #passport{border-top:1px solid var(--line);margin-top:1.75rem;padding-bottom:1.25rem}
+.connect-page #passport:focus-visible{outline:2px solid var(--mint);outline-offset:.25rem}

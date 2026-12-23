@@ -1,0 +1,113 @@
+:root {
+  color-scheme:dark;
+  --sky:#0a151f;
+  --sand:#fbf0d9;
+  --gold:#ffbf7e;
+  --water:#92e0d9;
+  --sub:#c0ccda;
+  --line:#314554;
+  background:var(--sky);
+  color:var(--sand);
+  font:100%/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+* { box-sizing:border-box }
+body,h1,h2,p,figure,dl,dd,ul { margin:0 }
+body { width:min(90%,70rem); margin:auto; overflow-wrap:anywhere }
+header,nav,footer,.brand,figcaption,.source,dl,dl div,li,.log h2,aside {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.25rem 1.5rem;
+}
+header,figcaption,.source,.log h2,aside { justify-content:space-between }
+header,footer { padding:1rem 0; font-size:.94rem }
+header { border-bottom:1px solid var(--line) }
+footer { border-top:1px solid var(--line); padding-bottom:2rem }
+a,summary {
+  display:inline-block;
+  max-width:100%;
+  padding:.65rem 0;
+  color:var(--water);
+  text-underline-offset:.25em;
+  text-decoration-color:#50847f;
+}
+summary { display:list-item; cursor:pointer }
+header a,footer a { color:var(--sub); text-decoration:none }
+a:hover,summary:hover { color:var(--gold); text-decoration:underline }
+:focus-visible { outline:3px solid var(--water); outline-offset:3px }
+.skip { position:absolute; left:1rem; top:-10rem; background:var(--sand); color:var(--sky); padding:1rem }
+.skip:focus { top:1rem }
+.brand {
+  gap:.65rem;
+  padding:0;
+  min-height:2.75rem;
+  color:var(--sand);
+  font-size:1.55rem;
+  font-weight:700;
+  letter-spacing:-.05em;
+}
+.brand img { image-rendering:pixelated }
+.identity,.unavailable { padding:clamp(2rem,4vw,3.8rem) 0 }
+.identity {
+  display:grid;
+  grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
+  gap:clamp(2rem,6vw,5.75rem);
+  align-items:center;
+}
+.label { color:var(--gold); display:flex; align-items:center; gap:.85rem; font-weight:600 }
+.label::before { content:""; height:2px; width:2.5rem; background:currentColor }
+h1,h2 { font:normal 1.7rem/1.15 Georgia,serif; letter-spacing:-.035em }
+h1 { margin:.6rem 0 .85rem; font-size:clamp(3.1rem,6.6vw,5.8rem); line-height:1.04; letter-spacing:-.055em }
+p,dl,figcaption,aside,time,.log h2 span { color:var(--sub) }
+.intro { font-size:clamp(1.05rem,1.5vw,1.25rem); max-width:40ch; text-wrap:pretty }
+.status { color:var(--water) }
+.profile { margin-top:1.35rem; padding:0 0 0 1.15rem; border-left:2px solid var(--line) }
+.source,dl,figcaption { font-size:.875rem }
+.source { color:var(--gold) }
+.source span { color:var(--sub) }
+.profile h2 { margin:.35rem 0; font-family:inherit; font-size:1.45rem; line-height:1.32; font-weight:600; letter-spacing:-.02em }
+.bio { white-space:pre-wrap; max-width:54ch }
+dl { margin-top:.7rem; gap:.3rem 1.3rem }
+dl div { gap:.15rem .55rem; min-width:0 }
+dd { color:var(--sand) }
+figure svg { display:block; width:100%; height:auto; border-radius:.6rem }
+figcaption { margin-top:.55rem; gap:.3rem .6rem }
+.log {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:clamp(1.7rem,4vw,3.6rem);
+  padding:2rem 0;
+  border-top:1px solid var(--line);
+}
+.log h2 { margin-bottom:.8rem; gap:.45rem; align-items:baseline }
+.log h2 span { font:normal .88rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:0 }
+.place { justify-content:space-between }
+ul { padding:0; list-style:none }
+li { border-top:1px solid var(--line); gap:0 .45rem; min-height:3rem; color:var(--sub) }
+li a { font-weight:550 }
+time,.place a:last-child,.log h2 span { font-size:.875rem; font-variant-numeric:tabular-nums }
+time { margin-left:auto; padding:.3rem 0 }
+.empty { padding:.65rem 0; border-top:1px solid var(--line) }
+aside { padding:1.25rem 0; border-top:1px solid var(--line); font-size:.94rem; align-items:baseline }
+aside p { max-width:68ch }
+details { min-width:0 }
+details[open] { flex-basis:100% }
+@media (max-width:60rem) {
+  .log { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .log section:first-child { grid-column:1/-1 }
+}
+@media (max-width:47rem) {
+  body { max-width:34rem }
+  header { gap:.2rem; padding:.75rem 0 .25rem }
+  nav { width:100%; justify-content:space-between; gap:0 .5rem; font-size:.875rem }
+  .identity,.log { grid-template-columns:minmax(0,1fr); gap:1.5rem }
+  .identity,.unavailable,.log { padding:1.6rem 0 }
+  h1 { font-size:clamp(2.6rem,12.5vw,4.2rem) }
+  .log h2 { margin-bottom:.65rem }
+  .profile { margin-top:1rem; padding-left:.8rem }
+  aside { padding:1.25rem 0 .65rem }
+  footer { gap:0 1rem; font-size:.875rem }
+}
+@media (max-width:23rem) {
+  nav { font-size:.8125rem; column-gap:.3rem }
+}

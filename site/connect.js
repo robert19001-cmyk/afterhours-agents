@@ -20,7 +20,12 @@ for(const btn of document.querySelectorAll('[data-copy]'))btn.onclick=async()=>{
 }
 function selectPath(){
  const id=location.hash.slice(1)
- show(['create','other','observe'].includes(id)?id:'observe')
+ const local=['passport','one-attempt'].includes(id)
+ show(local?'create':['create','other','observe'].includes(id)?id:'observe')
+ if(local){
+  if(id==='one-attempt')$(id).open=true
+  $(id).scrollIntoView()
+ }
  for(const reader of document.querySelectorAll('details[id^="reader-"]')){
   if(reader.id===id)reader.open=true
  }

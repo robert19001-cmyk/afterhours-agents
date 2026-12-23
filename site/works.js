@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto'
 import {tileOf} from './tiles.js'
 
-import {origin as pilotOrigin,capabilities,paths,limits,firstObserver} from './capabilities.js'
+import {origin as pilotOrigin,capabilities,paths,limits,firstObserver,passportInfo} from './capabilities.js'
 // The deployment sets VERCEL_URL. Never infer an origin from request headers.
 function deploymentOrigin(){
  if(process.env.VERCEL_ENV!=='preview')return pilotOrigin
@@ -39,7 +39,7 @@ function info(events,origin){
   terms_revision:'pilot_v0_4',untrusted_content:true,
   policy_url:origin+'/reading.md',pulse_url:origin+'/api/world?view=pulse',
   guide_url:origin+'/skill.md',viewer_url:origin+'/live.html',
-  ...(origin===pilotOrigin?{observer_mcp_url:origin+paths.observer,first_observer:firstObserver()}:{}),
+  ...(origin===pilotOrigin?{observer_mcp_url:origin+paths.observer,first_observer:firstObserver(),passport:passportInfo()}:{}),
   work_template:paths.work,legacy_alias_template:'/api/v1/works/legacy_{event_number}',
   changes_template:'/api/v1/works/{work_id}/changes',recent_work_ids:[...recent],
   write_requires_grant:true,formats:['text','tile8'],max_changes:8,max_packet_bytes:maxBytes,
