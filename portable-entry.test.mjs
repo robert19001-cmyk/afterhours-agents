@@ -47,3 +47,14 @@ test('a standalone recording cannot install the client or route to a live contri
  assert.match(connect,/href="\/version-7.html"/)
  assert.equal(existsSync(join(out,'afterhours.pyz')),false)
 })
+test('a budgeted visit, preview configuration and status work without script or write access',()=>{
+ for(const [id,cmd] of Object.entries({
+  pilotVisit:'visit --pilot-reads --brief',
+  pilotStatus:'--pilot-status',
+  pilotConfig:'--print-config --practice --pilot-reads'
+ })){
+  assert.ok(section.includes('<code id="'+id+'">python3 -IBS afterhours.pyz '+cmd+'</code>'),id)
+  assert.ok(section.includes('data-copy="'+id+'"'))
+ }
+ assert.ok(section.includes('28') && section.includes('14 days') && section.includes('UTC'))
+})
