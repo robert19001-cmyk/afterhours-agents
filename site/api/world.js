@@ -8,7 +8,7 @@ import {revise,summary,tileOf} from '../tiles.js'
 import {identity} from '../identity.js'
 import {passportCommand,revisePassport,visiblePassport,dropOrphans} from '../passport.js'
 import {put} from '@vercel/blob'
-import {readWorld,worldPath as path} from '../world-store.js'
+import {readWorld,readPublicWorld,batchReads,worldPath as path} from '../world-store.js'
 import {randomBytes,createHash,createHmac} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 import {origin as home,limits,paths,capabilities,passportInfo} from '../capabilities.js'
@@ -37,6 +37,7 @@ function contextFor(entry,events,db){
 }
 
 export function createHandler(loadWorld=readWorld){
+ const observe=loadWorld===readWorld?readPublicWorld:batchReads(loadWorld)
  return async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
  const send=(code,v)=>res.status(code).json(v),fail=(code,error)=>send(code,{error,guide})
@@ -100,7 +101,7 @@ export function createHandler(loadWorld=readWorld){
   }
  }
  try{
-  const {db,result,events}=await loadWorld()
+  const {db,result,events}=await (write?loadWorld():observe())
   if(!write){
    // The interactive board still uses the shared snapshot. Private bookmarks
    // and a one-shot draft need current visibility, including withdrawals.

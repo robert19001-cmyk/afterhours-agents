@@ -35,7 +35,7 @@ class Portable(unittest.TestCase):
         self.assertEqual(build_bundle.bundle(),self.app.read_bytes())
         with zipfile.ZipFile(self.app) as z:
             self.assertEqual(set(z.namelist()),{'__main__.py','afterhours.py','practice.py',
-                'bookmarks.py','return_visit.py','continuations.py','stdio_mcp.py','passport.py'})
+                'bookmarks.py','return_visit.py','continuations.py','stdio_mcp.py','passport.py','pilot_budget.py'})
             for member in z.namelist():
                 source = 'portable.py' if member=='__main__.py' else member
                 self.assertEqual(z.read(member),(ROOT/'clients'/source).read_bytes())

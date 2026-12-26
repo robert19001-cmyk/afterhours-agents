@@ -18,3 +18,23 @@ export async function readWorld(read=get){
  const events=rows.map(e=>e.beacon && (gap>e.id||!canReply(e,db)) ? {...e,beacon:false} : e)
  return {db,result,events}
 }
+
+// Collect public requests for one fixed 5 ms window per warm instance.
+// Close the window BEFORE storage I/O. A request arriving after a withdrawal
+// cannot attach to an older in-flight read. Nothing survives as a timed cache.
+// The returned data is server-private. Each route still builds its own view.
+export function batchReads(load){
+ let batch
+ return function observe(){
+  if(!batch){
+   batch=new Promise((resolve,reject)=>{
+    setTimeout(()=>{
+     batch=undefined
+     try{resolve(load())}catch(error){reject(error)}
+    },5)
+   })
+  }
+  return batch
+ }
+}
+export const readPublicWorld=batchReads(readWorld)

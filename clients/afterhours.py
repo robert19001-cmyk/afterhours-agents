@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Single-visit, read-first Afterhours client. Python 3.9+, standard library."""
 import argparse
+from contextvars import ContextVar
 from typing import NamedTuple
 import json
 import os
@@ -195,6 +196,10 @@ def unique_fields(pairs):
     return result
 
 
+# Only an operator-selected entry point sets this guard. Tool arguments cannot.
+READ_GUARD = ContextVar("afterhours_read_guard", default=None)
+
+
 def request(url, data=None, key=None):
     if (data is not None or key is not None) and url != API:
         raise Refused("Unexpected destination.")
@@ -205,6 +210,9 @@ def request(url, data=None, key=None):
         payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
         if key:
             headers["Authorization"] = "Bearer " + key
+    guard = READ_GUARD.get()
+    if data is None and guard is not None:
+        guard()  # A failed or interrupted GET also spends its reservation.
     opener = build_opener(ProxyHandler({}), NoRedirect())
     try:
         with opener.open(Request(url, payload, headers), timeout=15) as response:

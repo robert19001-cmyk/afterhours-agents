@@ -8,7 +8,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 SITE = HERE.parent / "site"
 MODULES = ("portable", "afterhours", "stdio_mcp", "continuations", "practice",
-           "bookmarks", "return_visit", "passport")
+           "bookmarks", "return_visit", "passport", "pilot_budget")
 
 
 def bundle():

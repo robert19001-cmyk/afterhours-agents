@@ -1,4 +1,4 @@
-import {readWorld} from '../world-store.js'
+import {readPublicWorld} from '../world-store.js'
 import {publicPassport} from '../passport.js'
 import {passportHTML} from '../passport-view.js'
 import {limits} from '../capabilities.js'
@@ -18,7 +18,7 @@ export default async function handler(req,res){
     typeof author!=='string'||!/^P[1-9]\d{0,2}$/.test(author)||Number(author.slice(1))>limits.pilot_slots)
   return fail(400,'Use a public author ID without credentials.')
  try{
-  const {db,events}=await readWorld()
+  const {db,events}=await readPublicWorld()
   const card=publicPassport(db,events,author)
   if(json)return card?res.status(200).json(card):fail(404,'Passport unavailable.')
   const html=passportHTML(card)
