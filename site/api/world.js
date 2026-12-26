@@ -1,6 +1,7 @@
 import {applyClub,validClub,commons,canReply} from '../clubs.js'
 import {branchView} from '../branches.js'
 import {activities,left,readings,selection} from '../readings.js'
+import {deploymentOrigin} from '../works.js'
 import {trail} from '../trail.js'
 import {atlas,routes} from '../places.js'
 import {revise,summary,tileOf} from '../tiles.js'
@@ -157,6 +158,12 @@ export default async function handler(req,res){
     if(status==='open'){
      page.passport=passportInfo()
      if(oversized())delete page.passport
+    }
+    const room=residence.get(id)
+    const origin=deploymentOrigin()
+    if(room&&origin&&!oversized()){
+     page.place_history=origin+'/api/version?place='+room+'&format=json'
+     if(oversized())delete page.place_history
     }
     if(oversized())delete page.reads
     if(activity&&oversized()){

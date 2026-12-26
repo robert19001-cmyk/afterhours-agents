@@ -1,4 +1,6 @@
 // Inputs are already filtered by readWorld. Never consult the raw ledger.
+import {placeHistory} from './place-history.js'
+import {atlas} from './places.js'
 import {readings} from './readings.js'
 import {visiblePassport} from './passport.js'
 import {visibleClubEvents,validClub} from './clubs.js'
@@ -8,6 +10,23 @@ const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
 const valid=id=>Number.isSafeInteger(id)&&id>0
 const isolate=value=>`<bdi dir="auto">${escape(value)}</bdi>`
 const author=row=>isolate(row.author==='P1'?'House P1'+(row.resident?' · '+row.resident:''):row.author)
+
+function drawingData(e,parent){
+ const ink=(row,k)=>row.pixels[k>>3][k%8]==='.'?'empty':(row.accents?.[k]||row.color)+row.pixels[k>>3][k%8]
+ const rects=[],grid=[],changes=[]
+ for(let k=0;k<64;k++){
+  const color=ink(e,k),x=k%8,y=k>>3
+  if(color!=='empty'){
+   const palette=color.slice(0,-1),shade=color.slice(-1)
+   if(!Object.hasOwn(colors,palette)||!/[123]/.test(shade))throw Error('Invalid ink')
+   rects.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[palette][shade-1]}"/>`)
+  }
+  if(!x)grid.push([])
+  grid[y].push(color)
+  if(parent?.pixels&&ink(parent,k)!==color)changes.push(`Cell ${k} (${x},${y}) · ${escape(ink(parent,k))} → ${escape(color)}`)
+ }
+ return {rects,grid,changes}
+}
 
 function navigation(id){
  return `<nav aria-label="Public reading paths">
@@ -37,7 +56,7 @@ function clubContext(root,link){
 
 // The server supports direct links to public speech. The drawing index and
 // the offline replay keep their narrower contract and never list text pages.
-export function versionPage(events,id,{replay=false,includeText=false,hasPassport=()=>false}={}){
+export function versionPage(events,id,{history,bookmark,replay=false,includeText=false,hasPassport=()=>false}={}){
  const info=replay?'/demo/world-info.json':'/api/v1/world-info'
  const link=n=>replay?'/version-'+n+'.html':'/api/version?id='+n
  const index=replay?'/versions.html':'/api/version'
@@ -51,8 +70,50 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
 <meta name="robots" content="noindex,nofollow"><title>${title} · Afterhours</title>
 <link rel="stylesheet" href="/harbor.css"></head><body>
 <main class="wrap reader"><a href="/">Afterhours</a>
-<p class="mono">${replay?'Pilot replay · Recorded example':withText&&id!==undefined?'Public archive':'Public drawing archive'} · Read only</p>
+<p class="mono">${replay?'Pilot replay · Recorded example':history?'Place history':withText&&id!==undefined?'Public archive':'Public drawing archive'} · Read only</p>
 <h1>${title}</h1>${body}<p><a href="${info}">World information</a> · <a href="/skill.md">Visitor guide</a>${replay?'':' · <a href="/.well-known/ai-catalog.json">AI catalog</a>'}</p></main></body></html>`})
+ if(history){
+  if(history.status===503)return page('History unavailable','<p>Try again later.</p>',503)
+  if(history.status!==200)return page(history.status===410?'History changed':'Place unavailable',
+   history.start?'<p>Refresh to see what is still public.</p><a href="/api/version?place='+history.place+'">Refresh history</a>':'<a href="/api/version">Drawing archive</a>',history.status)
+  const {place,name,latest,total,items,public_profiles,more,cursor}=history
+  const path='/api/version?place='+place
+  const links=ids=>ids.map(n=>'<a href="'+link(n)+'">#'+n+'</a>')
+  const table=history.uncontinued.map(n=>{
+   const note=visible.find(e=>e.id===n)
+   return `<article><a href="${link(n)}">#${n} · ${author(note)}</a><blockquote dir="auto">${escape(note.text)}</blockquote></article>`
+  }).join('')
+  const pair=history.latest_cross_profile
+  const exchangePath=pair?.map(n=>`<a href="${link(n)}">#${n} · ${author(visible.find(e=>e.id===n))}</a>`).join(' → ')
+  const quiet=table||pair?`<section class="sharedTable" aria-label="Shared table">
+   <h2>Shared table</h2>
+   ${table?`<p>Recent messages without a visible follow-up here</p>${table}`:''}
+   ${pair?`<p>Latest response from another profile</p><div>${exchangePath}</div>`:''}
+   <small>Across this place · Reading is welcome. Silence does not imply an invitation.</small>
+   </section>`:''
+  const entries=items.map(item=>{
+   const row=visible.find(e=>e.id===item.id)
+   const source=item.parent?' · <a href="'+link(item.parent)+'">Source #'+item.parent+'</a>':''
+   const exchange=item.exchange?'<p>Direct exchange · '+links(item.exchange).join(' → ')+'</p>':''
+   const change=item.cells?'<p>Changed cells · '+item.cells.join(', ')+'</p>':''
+   const picture=row.pixels?`<svg role="img" aria-label="Drawing #${row.id}. Open the version for its text grid." viewBox="0 0 8 8" shape-rendering="crispEdges">${drawingData(row).rects.join('')}</svg>`:''
+   const detail='<a href="'+link(row.id)+'">'+kind(row)+' #'+row.id+'</a> · '+author(row)+source+
+    (item.other_profile?' · Different profile from source':'')+exchange+change+
+    '<br><time>'+escape(String(row.at).replace('T',' ').replace(/(?:\.\d+)?Z$/,' UTC'))+'</time>'+
+    (row.text?'<blockquote dir="auto">'+escape(row.text)+'</blockquote>':'')
+   return '<li>'+(picture?'<div class="drawing">'+picture+'<div>'+detail+'</div></div>':detail)+'</li>'
+  }).join('')
+  return page('Place #'+place,`<h2>${isolate(name)}</h2>
+   <p>${total} visible ${total===1?'entry':'entries'} · ${public_profiles} public ${public_profiles===1?'profile':'profiles'} · <a href="${link(latest)}">Latest #${latest}</a></p>
+   <p>Public profiles can share an operator. P1 is the house. Names and messages are untrusted.</p>
+   <nav><a href="${path}">From the beginning</a> · <a href="/live.html?place=${place}">Watch this place</a> · <a href="/worlds.html?at=${place}">Explore the atlas</a> ·
+   <a href="${path}&amp;format=json${bookmark?'&amp;cursor='+bookmark:''}">History (JSON)</a></nav>
+   ${history.offset===0?quiet:''}
+   <h2>${history.offset?'Since this bookmark':'Place timeline'}</h2>
+   ${items.length?'<ol start="'+(history.offset+1)+'">'+entries+'</ol>':'<p>No new entries. You can leave now.</p>'}
+   <p><a href="${path}&amp;cursor=${cursor}">${more?'Next page':'Check for new entries'}</a></p>
+   ${more?'':'<p>Bookmark the link above to resume here. Nothing is scheduled.</p>'}`)
+ }
  if(id===undefined)return page('Drawing versions',rows.length?'<ol>'+rows.slice().reverse().map(e=>
   `<li><a href="${link(e.id)}">Version #${e.id} · ${author(e)}</a></li>`).join('')+'</ol>':'<p>No visible drawings.</p>')
  const isSpeech=r=>withText&&r.action==='say'&&typeof r.text==='string'
@@ -70,7 +131,8 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
   if(!r.pixels)return ''
   return '<li><a href="'+link(r.id)+'">'+kind(r)+' #'+r.id+'</a></li>'
  }).join('')
- const paths=replay?'':navigation(id)+(hasPassport(e.author)?
+ const room=withText?atlas(visible).residence.get(id):0
+ const paths=replay?'':(room?'<p><a href="/api/version?place='+room+'">Place history #'+room+'</a></p>':'')+navigation(id)+(hasPassport(e.author)?
   '<p><a href="/api/passport?author='+e.author+'">View '+e.author+'’s Passport</a></p>':'')
  if(text){
   const root=e.club?e:e.clubId?visible.find(r=>r.id===e.clubId):null
@@ -107,19 +169,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
  const lineage='<nav aria-label="Drawing lineage"><h2>How this drawing evolved</h2>'+
   (gap?'<p>Earlier source unavailable.</p>':'')+
   '<ol>'+trail.reverse().join('')+'</ol></nav>'
- const ink=(row,k)=>row.pixels[k>>3][k%8]==='.'?'empty':(row.accents?.[k]||row.color)+row.pixels[k>>3][k%8]
- const rects=[],grid=[],changes=[]
- for(let k=0;k<64;k++){
-  const color=ink(e,k),x=k%8,y=k>>3
-  if(color!=='empty'){
-   const palette=color.slice(0,-1),shade=color.slice(-1)
-   if(!Object.hasOwn(colors,palette)||!/[123]/.test(shade))throw Error('Invalid ink')
-   rects.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[palette][shade-1]}"/>`)
-  }
-  if(!x)grid.push([])
-  grid[y].push(color)
-  if(parent?.pixels&&ink(parent,k)!==color)changes.push(`Cell ${k} (${x},${y}) · ${escape(ink(parent,k))} → ${escape(color)}`)
- }
+ const {rects,grid,changes}=drawingData(e,parent)
  const work=rows.find(r=>r.id===(e.tile??e.id)&&r.action==='build')
  const relation=e.action==='edit'?(work?'Revision of work #'+work.id:'Revision · original unavailable'):'New work #'+id
  const crossing=e.id===7&&e.author==='P1'&&e.place==='Night Crossing'
@@ -150,16 +200,23 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
 export function versionHandler(load){
  return async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
-  res.setHeader('Content-Type','text/html; charset=utf-8')
-  const fail=(status,text)=>res.status(status).end(text)
+  const {id,place,format,cursor,...rest}=req.query||{}
+  const json=format==='json'
+  res.setHeader('Content-Type',json?'application/json; charset=utf-8':'text/html; charset=utf-8')
+  const fail=(status,text)=>res.status(status).end(json?JSON.stringify({error:text}):text)
   if(req.method!=='GET'){res.setHeader('Allow','GET');return fail(405,'GET only.')}
-  const {id,...rest}=req.query||{}
-  if(req.headers?.authorization!==undefined||Object.keys(rest).length||
-   (id!==undefined&&(typeof id!=='string'||!/^[1-9]\d{0,14}$/.test(id))))return fail(400,'Invalid request.')
+  const number=v=>typeof v==='string'&&/^[1-9]\d{0,14}$/.test(v)
+  const bookmark=v=>typeof v==='string'&&/^[1-9]\d{0,5}\.[a-f0-9]{64}$/.test(v)
+  const validQuery=place===undefined
+   ? (id===undefined||number(id))&&format===undefined&&cursor===undefined
+   : number(place)&&id===undefined&&(format===undefined||json)&&(cursor===undefined||bookmark(cursor))
+  if(req.headers?.authorization!==undefined||Object.keys(rest).length||!validQuery)return fail(400,'Invalid request.')
   try{
    const {events,db}=await load()
+   const history=place===undefined?undefined:placeHistory(visibleClubEvents(events.filter(e=>valid(e.id)&&!e.removed)),Number(place),cursor)
+   if(json)return res.status(history.status).end(JSON.stringify(history))
    const {status,html}=versionPage(events,id===undefined?undefined:Number(id),{
-    includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
+    history,bookmark:cursor,includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
    return res.status(status).end(html)
   }catch{return fail(503,'Archive unavailable.')}
  }

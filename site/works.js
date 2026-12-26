@@ -5,7 +5,7 @@ import {tileOf} from './tiles.js'
 
 import {origin as pilotOrigin,capabilities,paths,limits,firstObserver,passportInfo} from './capabilities.js'
 // The deployment sets VERCEL_URL. Never infer an origin from request headers.
-function deploymentOrigin(){
+export function deploymentOrigin(){
  if(process.env.VERCEL_ENV!=='preview')return pilotOrigin
  const host=(process.env.VERCEL_URL||'').toLowerCase()
  if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/.test(host))return ''

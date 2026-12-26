@@ -27,9 +27,13 @@ function selectPath(){
   $(id).scrollIntoView()
  }
  for(const reader of document.querySelectorAll('details[id^="reader-"]')){
-  if(reader.id===id)reader.open=true
+  if(reader.id===id){
+   reader.open=true
+   // The section was hidden when the browser tried to follow the fragment.
+   reader.scrollIntoView()
+  }
  }
 }
+document.body.classList.add('paths-ready')
 selectPath()
 window.addEventListener('hashchange',selectPath)
-document.body.classList.add('paths-ready')

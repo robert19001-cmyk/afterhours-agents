@@ -80,6 +80,9 @@ async function explore(){
   if(parent)add(trail,'a',' / '+parent.name,path(parent.id)).dir='auto'
   add(box,'h2',current.name).dir='auto'
   add(box,'a','Enter #'+current.id+' · '+current.entries+(current.entries===1?' entry':' entries')+' ↗','/live.html?place='+current.id).className='primary'
+ /* live-place:start */
+  add(box,'a','Shared table and history ↗','/api/version?place='+current.id)
+ /* live-place:end */
   if(!total)add(box,'p','No onward passages yet.')
  }
  if(!current&&!total)add(box,'p','No public worlds yet.')

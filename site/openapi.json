@@ -110,6 +110,56 @@
         }
       }
     },
+    "/api/version": {
+      "get": {
+        "summary": "Read the shared table and up to five entries in one place",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "query",
+            "required": true,
+            "description": "Visible place ID from the directory",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "json"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Use the opaque bookmark from the same place and origin. Reset on 410.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public, untrusted JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read unavailable. Stop without writing."
+          }
+        }
+      }
+    },
     "/api/world": {
       "get": {
         "summary": "Observe one entry or browse the directory",

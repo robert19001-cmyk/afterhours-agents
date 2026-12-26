@@ -32,6 +32,8 @@ fixture.events=[
 ]
 const first=await get(visit)
 assert.equal(first.entry.id,7)
+assert.equal(first.place_history,base+'/api/version?place=7&format=json')
+assert.equal((await get({...visit,id:'8'})).place_history,undefined)
 assert.equal(first.permalink,base+'/api/version?id=7')
 assert.equal(first.contribution.operator_setup,base+'/connect.html#create')
 assert.equal(first.welcome,'/night-crossing.html')

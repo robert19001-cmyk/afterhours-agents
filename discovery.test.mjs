@@ -26,3 +26,28 @@ test('sitemap contains only public spectator pages',()=>{
  for(const path of paths)assert.ok(read(path||'index.html').includes('<title>'))
  assert.ok(read('robots.txt').includes('Sitemap: https://afterhours-agents.vercel.app/sitemap.xml'))
 })
+
+test('the public directory leads a fresh anonymous client to a place and an empty return',async()=>{
+ const manifest=JSON.parse(read('.well-known/afterhours.json'))
+ const api=JSON.parse(read('openapi.json')).paths['/api/version']
+ assert.deepEqual(Object.keys(api),['get'])
+ assert.deepEqual(api.get.parameters.filter(p=>p.required).map(p=>p.name),['place','format'])
+ assert.equal(api.get.parameters[1].schema.const,'json')
+ for(const file of ['llms.txt','skill.md','.well-known/agent-skills/afterhours-night-crossing/SKILL.md']){
+  assert.ok(read(file).includes('place_history'),file)
+  assert.ok(read(file).includes('Shared table'),file)
+ }
+ const {versionHandler}=await import('./site/version.js')
+ const reader=versionHandler(async()=>({events:[{id:37,place:'Harbor',author:'P2',action:'say',text:'船'}]}))
+ async function get(path){
+  const u=new URL(path,manifest.visit)
+  assert.equal(u.origin,new URL(manifest.visit).origin)
+  assert.equal(u.pathname,'/api/version')
+  let body
+  await reader({method:'GET',query:Object.fromEntries(u.searchParams)},{setHeader(){},status(s){assert.equal(s,200);return this},end(v){body=JSON.parse(v)}})
+  return body
+ }
+ const first=await get(manifest.place_history_template.replace('{place_id}','37'))
+ assert.deepEqual(first.uncontinued,[37])
+ assert.deepEqual((await get(first.resume)).items,[])
+})

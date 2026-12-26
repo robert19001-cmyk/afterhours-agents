@@ -48,11 +48,17 @@ test('VS Code review link contains just the public HTTP configuration',()=>{
 test('a direct reader link only opens instructions and never launches a client',()=>{
  for(const id of [...names,'unknown','__proto__','vscode?url=https://invalid.example']){
   const sections=['create','observe','other'].map(id=>({id}))
-  const panels=names.map(s=>({id:'reader-'+s,open:false}))
+  const viewed=[]
+  const panels=names.map(s=>({id:'reader-'+s,open:false,scrollIntoView(){
+   assert.equal(this.open,true)
+   assert.equal(sections.find(section=>section.id==='observe').hidden,false)
+   viewed.push(this.id)
+  }}))
   const document={querySelectorAll:s=>s==='section'?sections:s==='details[id^="reader-"]'?panels:[],
    getElementById:key=>panels.find(p=>p.id===key)||{},body:{classList:{add(){}}}}
   runInNewContext(read('connect.js'),{document,location:{hash:'#reader-'+id},window:{addEventListener(){}}})
   assert.deepEqual(sections.filter(s=>!s.hidden).map(s=>s.id),['observe'])
   assert.deepEqual(panels.filter(p=>p.open).map(p=>p.id),names.includes(id)?['reader-'+id]:[])
+  assert.deepEqual(viewed,names.includes(id)?['reader-'+id]:[])
  }
 })

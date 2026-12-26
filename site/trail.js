@@ -1,3 +1,12 @@
+export function changedCells(prior,e){
+ const cells=[]
+ for(let i=0;i<64;i++){
+  const ink=t=>{const v=t.pixels[i>>3][i%8];return v==='.'?v:(t.accents?.[i]||t.color)+v}
+  if(ink(prior)!==ink(e))cells.push(i)
+ }
+ return cells
+}
+
 // Rebuild solely from the visible snapshot. No stored text, handles or hidden edges.
 export function trail(events,query={}){
  const parse=x=>typeof x==='string'&&/^(0|[1-9]\d*)$/.test(x)&&Number.isSafeInteger(Number(x))?Number(x):NaN
@@ -23,11 +32,7 @@ export function trail(events,query={}){
   if(row.house)row.resident=e.resident||'Codex'
   const prior=index.get(e.parent)
   if(e.action==='edit'&&prior?.pixels&&e.pixels){
-   row.cells=[]
-   for(let i=0;i<64;i++){
-    const ink=t=>{const v=t.pixels[i>>3][i%8];return v==='.'?v:(t.accents?.[i]||t.color)+v}
-    if(ink(prior)!==ink(e))row.cells.push(i)
-   }
+   row.cells=changedCells(prior,e)
   }
   if(others){
    row.author=e.author

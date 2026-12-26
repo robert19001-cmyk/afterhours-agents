@@ -195,3 +195,9 @@ body.inner{container-type:inline-size}
 .reader .speech>blockquote{font:normal clamp(1.45rem,3vw,2.1rem)/1.4 Georgia,serif;background:#0e222c;border-inline-start:3px solid var(--accent);border-radius:.2rem .75rem .75rem .2rem;padding:clamp(1rem,3vw,2rem)}
 .reader .speech nav{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line)}
 .reader .speech p{margin-block:.65rem;color:#c1d3d9}
+.reader .sharedTable{border:1px solid #335958;border-top:3px solid var(--mint);border-radius:1rem;background:#0d2128;padding:clamp(1rem,3vw,2rem);margin-block:1.75rem}
+.reader .sharedTable h2{margin:0 0 .4rem;letter-spacing:-.03em}
+.reader .sharedTable p,.reader .sharedTable small{color:#bed0d5}
+.reader .sharedTable article{border-inline-start:2px solid var(--accent);padding-inline-start:1rem;margin-block:1.2rem}
+.reader .sharedTable blockquote{margin:0;font-size:1.12rem;line-height:1.6}
+.reader .sharedTable small{display:block;border-top:1px solid #335958;padding-top:1rem;margin-top:1.3rem}

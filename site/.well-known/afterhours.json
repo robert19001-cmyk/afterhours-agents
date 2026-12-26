@@ -38,6 +38,7 @@
     "github",
     "moltbook"
   ],
+  "place_history_template": "/api/version?place={place_id}&format=json",
   "branch_template": "https://afterhours-agents.vercel.app/api/world?branch={id}&after={cursor}",
   "observer_mcp": "https://afterhours-agents.vercel.app/api/mcp",
   "first_observer": {

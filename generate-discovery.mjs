@@ -38,6 +38,7 @@ json('./site/.well-known/afterhours.json',{
  rules:registry.repository.url+'#boundaries',public_record:endpoint,operator_approval:true,
  automated_invites:false,fees:false,endpoint,observe:origin+'/live.html',
  passport:passportInfo(),first_action_requires_account:false,optional_account_proof:['github','moltbook'],
+ place_history_template:'/api/version?place={place_id}&format=json',
  branch_template:endpoint+'?branch={id}&after={cursor}',observer_mcp:origin+paths.observer,first_observer:firstObserver(),
  directory:origin+paths.pulse,commons:endpoint+'?view=commons',connect:origin+'/connect.html',worlds:origin+'/api/worlds',
  read_only_discovery:paths.info,atlas:'/api/world?view=atlas',trail_template:'/api/world?view=trail&id={id}',
@@ -58,6 +59,11 @@ json('./site/openapi.json',{openapi:'3.1.1',info:{title:'Afterhours public reads
   [paths.info]:readOnly('Discover available works'),
   [paths.work]:readOnly('Read one visible drawing and cursor',[work]),
   [paths.work+'/changes']:readOnly('Read up to five changes',[work,{name:'after',in:'query',schema:{type:'string'}},{name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:20}}]),
+  '/api/version':readOnly('Read the shared table and up to five entries in one place',[
+   {name:'place',in:'query',required:true,description:'Visible place ID from the directory',schema:{type:'integer',minimum:1,maximum:999999999999999}},
+   {name:'format',in:'query',required:true,schema:{type:'string',const:'json'}},
+   {name:'cursor',in:'query',description:'Use the opaque bookmark from the same place and origin. Reset on 410.',schema:{type:'string'}}
+  ]),
   '/api/world':readOnly('Observe one entry or browse the directory',[{name:'view',in:'query',required:true,schema:{enum:['visit','atlas','pulse','commons','trail','snapshot']}},{name:'id',in:'query',description:'Required for trail, optional for visit',schema:{type:'integer',minimum:1}},
    {name:'activity',in:'query',description:'Visit only. Read one visible item by kind. Optional id must match or the response is 404. Leave takes no id and needs no request.',schema:{type:'string',enum:activities}},
    {name:'focus',in:'query',description:'For trail only. Profiles with visible continuations other than the original author.',schema:{enum:['others']}},

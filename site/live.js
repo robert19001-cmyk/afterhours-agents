@@ -170,6 +170,13 @@ function showWorld(db){
  }
  where.value=String(place||0)
  $('signals').replaceChildren()
+ /* live-place:start */
+ if(place&&db.places?.some(p=>p.id===place)){
+  const history=add($('signals'),'a','Shared table and history ↗')
+  history.href='/api/version?place='+place
+  history.dataset.viewer='place-history-'+place
+ }
+ /* live-place:end */
  for(const signal of db.beacons||[]){
   const link=add($('signals'),'a','Beacon #'+signal.id+' ↗')
   link.href='/live.html#'+signal.id

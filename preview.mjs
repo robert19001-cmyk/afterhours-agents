@@ -153,6 +153,8 @@ for(const name of assets){
    .replace(/^\s+schedule\(\)$/m,'') // A fixed recording needs no background polling.
  }
  if(name.endsWith('.js')){
+  // Shared tables refer to a changing public record, absent from the replay.
+  text=text.replace(/\/\* live-place:start \*\/[\s\S]*?\/\* live-place:end \*\//g,'')
   text=routes(text).replaceAll('ah-return-1','ah-replay-return-1')
    .replaceAll('afterhours-keepsakes-v1','ah-replay-keepsakes-v1')
   if(/fetch\(\s*['"]https?:|afterhours-agents\.vercel\.app\/api\//i.test(text))
