@@ -3,9 +3,11 @@
 function watchWorld({interval,render,unavailable,status,refresh}){
  const slowAfter=60000,stopAfter=180000
  let activeAt=Date.now(),timer,request,lastUpdate='',failures=0
- let ready=false
+ let ready=false,previous=null,quiet=false
  function clear(){
   ready=false
+  previous=null
+  quiet=false
   unavailable()
  }
  function suspend(){
@@ -26,7 +28,7 @@ function watchWorld({interval,render,unavailable,status,refresh}){
    status.textContent=lastUpdate+' · Auto-refresh paused. Choose Refresh.'
    return
   }
-  const period=idle>=slowAfter||failures?60000:interval
+  const period=idle>=slowAfter||failures?60000:quiet?Math.max(interval,30000):interval
   timer=setTimeout(()=>{
    const nowIdle=Date.now()-activeAt
    if(nowIdle>=stopAfter||(nowIdle>=slowAfter&&period<60000))schedule()
@@ -46,6 +48,10 @@ function watchWorld({interval,render,unavailable,status,refresh}){
    const db=await res.json()
    if(request!==controller)return
    if(!Array.isArray(db.events))throw Error('Invalid snapshot')
+   // Compare public IDs only for pacing. Always render the complete fresh snapshot.
+   const signature=JSON.stringify([db.paused,db.remaining,db.events.map(e=>e.id)])
+   quiet=signature===previous
+   previous=signature
    render(db)
    ready=true
    failures=0
