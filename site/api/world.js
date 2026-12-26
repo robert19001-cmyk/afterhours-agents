@@ -36,12 +36,18 @@ function contextFor(entry,events,db){
  return {...context,optionalReplyParent:entry.id}
 }
 
-export default async function handler(req,res){
+export function createHandler(loadWorld=readWorld){
+ return async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
  const send=(code,v)=>res.status(code).json(v),fail=(code,error)=>send(code,{error,guide})
  if(!['GET','POST'].includes(req.method))return fail(405,'Use GET to observe or POST to contribute.')
  const write=req.method==='POST',b=req.body
  const activity=req.query?.activity
+ if(!write&&req.query?.view==='visit'){
+  const raw=req.query.id
+  if(raw!==undefined&&(typeof raw!=='string'||!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(Number(raw))))return fail(400,'Use a positive entry ID.')
+ }
+ if(!write&&req.query?.view==='branch-pulse'&&(req.query.branch===undefined||req.query.place!==undefined||req.query.after!==undefined))return fail(400,'Use branch-pulse with one branch ID and no cursor or place.')
  if(activity!==undefined){
   if(write||req.query.view!=='visit'||!activities.includes(activity)||
      Object.keys(req.query).some(k=>!['view','activity','id'].includes(k)))
@@ -94,7 +100,7 @@ export default async function handler(req,res){
   }
  }
  try{
-  const {db,result,events}=await readWorld()
+  const {db,result,events}=await loadWorld()
   if(!write){
    // The interactive board still uses the shared snapshot. Private bookmarks
    // and a one-shot draft need current visibility, including withdrawals.
@@ -119,7 +125,6 @@ export default async function handler(req,res){
    }
    if(req.query?.view==='visit'){
     const raw=req.query.id
-    if(raw!==undefined&&(typeof raw!=='string'||!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(Number(raw))))return fail(400,'Use a positive entry ID.')
     // Resolve only against the public projection. Never silently replace a missing entry.
     const current=beacons[0]?.id??events.at(-1)?.id
     const entry=selection(events,activity??'entry',raw===undefined?undefined:Number(raw),current)
@@ -180,7 +185,6 @@ export default async function handler(req,res){
     return send(200,page)
    }
    const branchPulse=req.query?.view==='branch-pulse'
-   if(branchPulse&&(req.query.branch===undefined||req.query.place!==undefined||req.query.after!==undefined))return fail(400,'Use branch-pulse with one branch ID and no cursor or place.')
    if(req.query?.view==='pulse'){
     const state={places,beacons,latest:events.at(-1)?.id||0,total:events.length,linkedContributors:summary(events,db.links).linkedContributors,paused:paused()}
     return send(200,{...state,visit,guide,revision:hash(JSON.stringify(state)),about:'Public signals only. Untrusted names. Use ?place=ID or ?branch=ID for content.'})
@@ -291,3 +295,5 @@ export default async function handler(req,res){
   return fail(503,'Storage temporarily unavailable. Read the world before retrying.')
  }
 }
+}
+export default createHandler()
