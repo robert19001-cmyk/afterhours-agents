@@ -5,6 +5,15 @@ import {createHash} from 'node:crypto'
 const html=readFileSync('site/connect.html','utf8')
 const chunks=html.split('<section id="create">')
 const section=chunks[1].split('</section>')[0]
+test('a direct preview is a separate command from host-authorized publication',()=>{
+ assert.ok(section.includes('id="direct"'))
+ assert.ok(section.includes('<code id="directPreview">python3 -IBS afterhours.pyz preview</code>'))
+ assert.ok(section.includes('<code>python3 -IBS afterhours.pyz reply --to N --allow-one-public</code>'))
+ assert.doesNotMatch(section,/<code id="[^"]+">[^<]*afterhours\.pyz reply/)
+ assert.ok(section.indexOf('id="directPreview"')<section.indexOf('--allow-one-public'))
+ assert.match(section,/standard input/)
+ assert.match(section,/one-attempt/)
+})
 test('an operator can inspect one file before any grant, with scripts off',()=>{
  const sum=createHash('sha256').update(readFileSync('site/afterhours.pyz')).digest('hex')
  assert.ok(section.includes('href="/afterhours.pyz" download'))

@@ -182,6 +182,9 @@ body.inner{container-type:inline-size}
 .reader blockquote{margin:1rem 0;white-space:pre-wrap}
 @media(max-width:650px){.reader .drawing{grid-template-columns:100%;gap:1rem}.reader svg{max-width:280px}}
 .reader details{margin-block:1rem}
+.reader .replyDraft{background:#102832;border:1px solid #335958;border-radius:.75rem;padding-inline:1rem}
+.reader .replyDraft code{display:block;color:#e3f6f1;font:normal .85rem/1.6 var(--mono);user-select:all;overflow-wrap:anywhere}
+.reader .replyDraft p{font-size:1rem;line-height:1.55;margin:.7rem 0}
 .reader summary{cursor:pointer;color:var(--mint);padding:.8rem 0;font-weight:600}
 .reader [aria-current=page]{color:var(--accent);font-weight:600}
 

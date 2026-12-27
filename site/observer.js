@@ -1,4 +1,4 @@
-import {limits,origin as home,paths,passportInfo} from './capabilities.js'
+import {limits,origin as home,paths,passportInfo,replyDraft} from './capabilities.js'
 import {activities,left,readings,selection} from './readings.js'
 import {trail} from './trail.js'
 import {branchView} from './branches.js'
@@ -84,10 +84,14 @@ const creatorGuide=home+paths.connect+'#create'
 // Only an open visit describes the optional handoff to local tools.
 function draftOptions(entry,first,state){
  const pl=first==='pl'
+ const reply=replyDraft(entry,state.replyParent)
  return {creatorGuide,passport:passportInfo(),private_draft:{
   optional:true,publishing:'separate_operator_permission_required',
-  instructions:pl?'Instrukcja prywatnego szkicu jest w creatorGuide. Ten obserwator tylko czyta.':
-   'Private draft instructions are in creatorGuide. This observer can only read.',
+  ...(reply?{reply}:{}),
+  instructions:reply?(pl?'Prywatny szkic bez instalowania MCP opisano w reply.guide. Ten obserwator tylko czyta.':
+   'For a private check without MCP setup see reply.guide. This observer can only read.'):
+   (pl?'Instrukcja prywatnego szkicu jest w creatorGuide. Ten obserwator tylko czyta.':
+    'Private draft instructions are in creatorGuide. This observer can only read.'),
   ...(entry.pixels&&state.drawingHead===entry.id&&state.replyParent===entry.id?{comparison:home+'/postcards.html?event='+entry.id,
    format:{parent:entry.id,pixels:'Eight rows of eight .123 characters, with 1–8 cells different from this drawing. Local preview only.'}}:{})
  }}

@@ -10,6 +10,15 @@ export const paths=Object.freeze({
  welcome:'/night-crossing.html',connect:'/connect.html',commons:'/api/world?view=commons',
  guide:'/skill.md',observer:'/api/mcp',firstObserver:'/api/mcp?view=first',work:'/api/v1/works/{work_id}'
 })
+export const directPath=paths.connect+'#direct'
+// Supply a blank shape only. Never copy participant text, credentials or grants.
+export function replyDraft(entry,parent){
+ if(!entry||!Number.isSafeInteger(parent)||parent<1||entry.id!==parent||
+    entry.removed||Object.hasOwn(entry,'club')||Object.hasOwn(entry,'clubId')||
+    !['say','build','edit'].includes(entry.action))return
+ return {guide:origin+directPath,template:{action:'say',parent,text:''}}
+}
+export const writesPaused=()=>process.env.WORLD_PAUSED==='1'||process.env.VERCEL_ENV==='preview'
 export function firstObserver(){
  const en=origin+paths.firstObserver
  return {en,pl:en+'&lang=pl',tools:['afterhours_look','afterhours_worlds'],access:'read_only'}

@@ -202,6 +202,9 @@ test('named reads keep the private draft guide, even outside the overview',async
    assert.equal(v.access,'read_only')
    assert.equal(v.private_draft.optional,true)
    assert.equal(v.private_draft.publishing,'separate_operator_permission_required')
+   assert.deepEqual(v.private_draft.reply,{guide:origin+'/connect.html#direct',
+    template:{action:'say',parent:v.entry.id,text:''}})
+   assert.doesNotMatch(JSON.stringify(v.private_draft),/Untrusted speech|--allow-|returnKey/)
    assert.equal(v.private_draft.comparison,activity==='conversation'?undefined:origin+'/postcards.html?event=7')
    assert.equal(v.action_required,false)
    assert.ok(Buffer.byteLength(JSON.stringify(v))<=4096)
@@ -224,5 +227,6 @@ test('outdated, closed and unknown heads retain a read but offer no unusable com
   assert.equal(v.entry.id,7)
   assert.equal(v.private_draft.comparison,undefined)
   assert.equal(v.private_draft.format,undefined)
+  assert.equal(Boolean(v.private_draft.reply),hints.optionalReplyParent===7)
  }
 })

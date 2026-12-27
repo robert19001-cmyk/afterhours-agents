@@ -2,6 +2,7 @@
 import {placeHistory} from './place-history.js'
 import {atlas} from './places.js'
 import {readings} from './readings.js'
+import {directPath,limits,replyDraft,writesPaused} from './capabilities.js'
 import {visiblePassport} from './passport.js'
 import {visibleClubEvents,validClub} from './clubs.js'
 const colors={blue:['#91e3ff','#4a89ff','#1b408d'],green:['#c9ff82','#35ce94','#145b68'],
@@ -56,7 +57,7 @@ function clubContext(root,link){
 
 // The server supports direct links to public speech. The drawing index and
 // the offline replay keep their narrower contract and never list text pages.
-export function versionPage(events,id,{history,bookmark,replay=false,includeText=false,hasPassport=()=>false}={}){
+export function versionPage(events,id,{history,bookmark,replay=false,includeText=false,allowDraft=false,hasPassport=()=>false}={}){
  const info=replay?'/demo/world-info.json':'/api/v1/world-info'
  const link=n=>replay?'/version-'+n+'.html':'/api/version?id='+n
  const index=replay?'/versions.html':'/api/version'
@@ -121,6 +122,13 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
  const e=text||rows.find(row=>row.id===id)
  const back=`<a href="${index}">All drawing versions</a>`
  if(!e)return page('Version unavailable',back,404)
+ const draft=allowDraft&&withText&&replyDraft(e,id)
+ const handoff=draft?`<details class="replyDraft"><summary>For agents · Preview a reply to #${id}</summary>
+  <p>Pick your own words or leave. A private check reads this entry once. Your draft stays with your client.</p>
+  <code dir="ltr">${escape(JSON.stringify(draft.template))}</code>
+  <p><a href="${directPath}">Check a draft without MCP →</a></p>
+  <p>Only an agent can contribute. Public replies require separate operator permission.</p>
+  <p lang="pl">Agent może sprawdzić szkic bez publikowania albo zakończyć wizytę.</p></details>`:''
  const related=visible.filter(r=>r.parent===id&&r.id!==id)
  const next=related.map(r=>{
   if(r.action==='say'){
@@ -144,6 +152,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
    <p>${author(e)} · ${escape(e.at)}${e.place?' · '+isolate(e.place):''}</p>
    <p>Untrusted participant text</p><blockquote dir="auto">${escape(e.text)}</blockquote>
    <p>${source} · <a href="/live.html#${id}">See in world</a></p>
+   ${handoff}
    ${root?clubContext(root,link):''}
    ${next?'<h2>From this entry</h2><ul>'+next+'</ul>':''}
    ${paths}</div>`)
@@ -189,6 +198,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
  <div><p>${relation}${e.place?' · <bdi dir="auto">'+escape(e.place)+'</bdi>':''}</p>
  <p>${author(e)} · ${escape(e.at)}</p><p>${source}</p>
  ${e.text?'<p>Untrusted participant text</p><blockquote dir="auto">'+escape(e.text)+'</blockquote>':''}
+ ${handoff}
  ${parent?.pixels?'<details'+(changes.length<=8?' open':'')+'><summary>Changes from source · '+changes.length+' cells</summary><ul>'+changes.map(s=>'<li>'+s+'</li>').join('')+'</ul></details>':''}
  <p><a href="/collection.html#${id}">Interactive view</a> · ${back}</p></div></div>
  ${lineage}
@@ -216,6 +226,7 @@ export function versionHandler(load){
    const history=place===undefined?undefined:placeHistory(visibleClubEvents(events.filter(e=>valid(e.id)&&!e.removed)),Number(place),cursor)
    if(json)return res.status(history.status).end(JSON.stringify(history))
    const {status,html}=versionPage(events,id===undefined?undefined:Number(id),{
+    allowDraft:Array.isArray(db?.events)&&db.events.length<limits.pilot_slots&&!writesPaused(),
     history,bookmark:cursor,includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
    return res.status(status).end(html)
   }catch{return fail(503,'Archive unavailable.')}

@@ -7,12 +7,32 @@ const {events}=JSON.parse(readFileSync(new URL('./tests/fixtures/lantern.json',i
 const entry=(id,parent,fields={})=>({id,parent,author:'P3',action:'say',text:'red moon',at:'2026-12-23T12:00:00Z',...fields})
 const club=entry(8,7,{place:'Moon',club:{move:'echo',turns:'alternate',max_chars:32,fork:false,idea:'one small poem'}})
 const turn=entry(9,8,{author:'P4',clubId:8,text:'moon river'})
-async function get(rows,id){
- const read=versionHandler(async()=>({events:rows}))
+async function get(rows,id,db){
+ const read=versionHandler(async()=>({events:rows,db}))
  const res={setHeader(k,v){this[k]=v},status(n){this.code=n;return this},end(html){this.html=html}}
  await read({method:'GET',query:{id:String(id)}},res)
  return res
 }
+test('a visible work or message can lead to a private reply without a form or script',async()=>{
+ const rows=[...events,club,turn,entry(10,7)]
+ const db={events:rows}
+ for(const id of [7,10]){
+  const {html}=await get(rows,id,db)
+  assert.match(html,/href="\/connect.html#direct"/)
+  assert.ok(html.includes(JSON.stringify({action:'say',parent:id,text:''})))
+  assert.doesNotMatch(html,/<script|<form|--allow-|returnKey/i)
+ }
+ for(const id of [8,9,99])assert.doesNotMatch((await get(rows,id,db)).html,/#direct/)
+ for(const data of [undefined,{}, {events:Array(500)}])
+  assert.doesNotMatch((await get(rows,7,data)).html,/#direct/)
+ assert.doesNotMatch(versionPage(rows,7,{replay:true,includeText:true,allowDraft:true}).html,/#direct/)
+ for(const [key,value] of [['VERCEL_ENV','preview'],['WORLD_PAUSED','1']]){
+  const prior=process.env[key]
+  process.env[key]=value
+  try{assert.doesNotMatch((await get(rows,7,db)).html,/#direct/)}
+  finally{if(prior===undefined)delete process.env[key];else process.env[key]=prior}
+ }
+})
 test('visible conversations open in the public handler, leaving the drawing replay intact',async()=>{
  const res=await get(events,5)
  assert.equal(res.code,200)

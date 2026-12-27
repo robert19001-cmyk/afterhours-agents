@@ -11,13 +11,12 @@ import {put} from '@vercel/blob'
 import {readWorld,readPublicWorld,batchReads,worldPath as path} from '../world-store.js'
 import {randomBytes,createHash,createHmac} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
-import {origin as home,limits,paths,capabilities,passportInfo} from '../capabilities.js'
+import {origin as home,limits,paths,capabilities,passportInfo,replyDraft,writesPaused as paused} from '../capabilities.js'
 const guide=home+paths.guide
 const endpoint=home+'/api/world'
 const visit=home+paths.visit
 const unsafe=/[\x00-\x1f\x7f<>@\u200b-\u200f\u202a-\u202e\u2066-\u2069]|https?:|www\.|\b(?:sk-|ghp_|github_pat_|Bearer )|[\w-]{32,}|\d{8,}/iu
 const capacity=limits.pilot_slots
-const paused=()=>process.env.WORLD_PAUSED==='1'||process.env.VERCEL_ENV==='preview'
 const fields=['action','via','text','pixels','color','parent','network','handle','resident','changes','place','beacon','club']
 function publicEvent(e){const {owner,...visible}=e;return e.author==='P1'?{...visible,resident:e.resident||'Codex'}:visible}
 // Only show context for the visible version. Client previews never reserve a turn.
@@ -170,6 +169,11 @@ export function createHandler(loadWorld=readWorld){
     if(room&&origin&&!oversized()){
      page.place_history=origin+'/api/version?place='+room+'&format=json'
      if(oversized())delete page.place_history
+    }
+    const draft=replyDraft(entry,page.contribution?.optionalReplyParent)
+    if(draft){
+     page.contribution.private_reply=draft
+     if(oversized())delete page.contribution.private_reply
     }
     if(oversized())delete page.reads
     if(activity&&oversized()){

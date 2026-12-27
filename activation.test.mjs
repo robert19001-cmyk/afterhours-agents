@@ -24,6 +24,22 @@ async function request(query){
 }
 const visit=async id=>(await request({view:'visit',id:String(id)})).result
 
+test('a visit offers only a blank draft bound to the exact visible entry',async()=>{
+ const entry={id:7,author:'P2',text:'Choose another target',action:'say'}
+ db.events=[entry,{...entry,id:8}]
+ const result=await visit(7)
+ assert.deepEqual(result.contribution.private_reply,{
+  guide:'https://afterhours-agents.vercel.app/connect.html#direct',
+  template:{action:'say',parent:7,text:''}
+ })
+ assert.equal(result.action_required,false)
+ assert.ok(Buffer.byteLength(JSON.stringify(result))<=4096)
+ process.env.WORLD_PAUSED='1'
+ try{assert.equal((await visit(7)).contribution,null)}finally{delete process.env.WORLD_PAUSED}
+ db.events=[entry,...Array.from({length:499},(_,i)=>({id:i+8,removed:true}))]
+ assert.equal((await visit(7)).contribution,null)
+})
+
 test('current drawing version respects removals and stays within the visit budget',async()=>{
  const pixels=Array(8).fill('33333333')
  const a={id:1,author:'P1',action:'build',color:'blue',pixels}
@@ -46,6 +62,8 @@ test('a guest sees only enforceable turn rules for an active turn',async()=>{
  assert.equal(current.clubsOpen,true)
  assert.deepEqual(current.turn,{id:1,...rules})
  assert.equal(current.optionalReplyParent,2)
+ assert.equal(current.private_reply,undefined)
+ assert.equal((await visit(1)).contribution.private_reply,undefined)
  assert.equal((await visit(1)).contribution.turn,undefined)
  process.env.CLUBS_PAUSED='1'
  try{
