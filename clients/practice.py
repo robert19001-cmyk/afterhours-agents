@@ -142,7 +142,7 @@ def _reply(body, data):
     return {}
 
 
-def preview(payload: dict) -> dict:
+def preview(payload: dict, *, for_reply=False) -> dict:
     """Check a public draft without sending, saving or reserving it."""
     body = _draft(payload)
     parent = body.get("parent")
@@ -154,6 +154,18 @@ def preview(payload: dict) -> dict:
     if data["status"] != "open":
         return result
 
+    if for_reply:
+        entry, hints = data["entry"], data["contribution"]
+        fee = data.get("publication_fee_usd")
+        if (type(fee) is not int or fee != 0
+                or data.get("write_access") != "separate_operator_permission_required"
+                or not entry or entry.get("world") != cli.BASE or entry.get("removed", False) is not False
+                or not isinstance(entry.get("author"), str)
+                or not re.fullmatch(r"P[1-9][0-9]{0,15}", entry["author"])
+                or {"club", "clubId"} & entry.keys() or "turn" in hints
+                or hints.get("method") != "POST" or hints.get("contentType") != "application/json"
+                or "options" not in hints):
+            raise cli.Refused("Direct reply unavailable for this entry or cost.")
     if "club" in body and data["contribution"].get("clubsOpen") is not True:
         raise cli.Refused("Club creation unavailable.")
     result.update(status="preview", text_chars=len(body["text"]),

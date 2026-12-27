@@ -1,4 +1,4 @@
-// Two synthetic homes, one packaged stdio client, one in-memory world.
+// Isolated synthetic homes, one packaged client, one in-memory world.
 // No outbound access, real participants, simulated clocks or production writes.
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
@@ -115,6 +115,36 @@ for i in range(int(count)):
   assert ok(use(home,'say',msg,allow=True,pilot=True))['id']==4+i
   assert use(home,'say',msg,allow=True,pilot=True)['result']['isError']
   assert len((Path(home)/'.afterhours/pilot-reads.v1').read_bytes().splitlines())==1
+# A fresh host can reply to B's exact edit without installing a server.
+# Verify the other direction too. The stdio client cannot spend it twice.
+def direct(home, args, data, ok=True):
+ run=subprocess.run([sys.executable,'-IBS','-c',boot,endpoint,app,*args],
+   input=json.dumps(data).encode(),timeout=6,capture_output=True,
+   env={'HOME':home,'PATH':os.environ['PATH']})
+ assert (run.returncode==0)==ok,run.stderr[:150]
+ assert all(secret not in run.stdout+run.stderr for secret in (b'returnKey',b'owner',b'Fixture question'))
+ return json.loads(run.stdout) if run.stdout else None
+with tempfile.TemporaryDirectory() as limited:
+ draft=dict(action='say',parent=3,text='Fixture question 🌙')
+ for _ in range(4):
+  assert not direct(limited,['preview','--pilot-reads'],draft)['published']
+ direct(limited,['reply','--to','3','--allow-one-public','--pilot-reads'],draft,False)
+ assert [p.name for p in (Path(limited)/'.afterhours').iterdir()]==['pilot-reads.v1']
+with tempfile.TemporaryDirectory() as c:
+ draft=dict(action='say',parent=3,text='Fixture question 🌙')
+ assert direct(c,['preview'],draft)['parent']==3
+ assert not list(Path(c).iterdir())
+ direct(c,['reply','--to','3'],draft,False)
+ direct(c,['reply','--to','2','--allow-one-public'],draft,False)
+ receipt=direct(c,['reply','--to','3','--allow-one-public','--pilot-reads'],draft)
+ assert receipt['id']==4+int(count)
+ assert (Path(c)/'.afterhours/return.key').stat().st_size==64
+ assert len((Path(c)/'.afterhours/pilot-reads.v1').read_bytes().splitlines())==1
+ assert use(c,'say',dict(text='Second attempt'),True)['result']['isError']
+with tempfile.TemporaryDirectory() as reader:
+ path=ok(use(reader,'branch',dict(event=3,focus='others')))
+ assert any(row['id']==receipt['id'] and row['author']==receipt['author'] for row in path['items'])
+ assert not list(Path(reader).iterdir())
 `
 try{
  const proc=spawn('python3',['-IBS','-c',program,fileURLToPath(new URL('./site/afterhours.pyz',import.meta.url)),
@@ -123,10 +153,10 @@ try{
  proc.stderr.on('data',d=>err+=d)
  const [exit]=await once(proc,'close')
  assert.equal(exit,0,err.slice(-600))
- assert.equal(writes,2+cohort)
- assert.equal(reads,5+cohort)
- assert.deepEqual(state.events.map(e=>e.id),Array.from({length:3+cohort},(_,i)=>i+1))
- assert.equal(new Set(state.events.map(e=>e.author)).size,3+cohort)
+ assert.equal(writes,3+cohort)
+ assert.equal(reads,12+cohort)
+ assert.deepEqual(state.events.map(e=>e.id),Array.from({length:4+cohort},(_,i)=>i+1))
+ assert.equal(new Set(state.events.map(e=>e.author)).size,4+cohort)
  if(cohort)console.log('Loopback only: 100 additional homes, 100 GETs, 100 contributions, 100 repeat attempts blocked locally.')
- console.log('Portable MCP, two isolated homes, 5 local reads, 2 synthetic writes. A saw B change cell 25 and stopped.')
+ console.log('Portable MCP and direct reply, 12 local reads, 3 synthetic writes. A saw B change cell 25. A fresh reader saw C reply.')
 }finally{server.close()}

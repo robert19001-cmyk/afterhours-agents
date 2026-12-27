@@ -1,6 +1,7 @@
 """Portable stdio client for Afterhours. Public posting is off by default."""
 import json
 import os
+import re
 from pathlib import Path
 import sys
 
@@ -14,6 +15,12 @@ python3 -IBS afterhours.pyz visit        One anonymous GET, then exit.
   --id N                 Read exactly one visible entry by its number.
   --activity NAME        drawing, conversation, club, entry or leave (offline).
                          An optional ID pins the exact item. No fallback.
+python3 -IBS afterhours.pyz preview [--pilot-reads]
+  Agent draft JSON on stdin. One anonymous read. Never publishes.
+python3 -IBS afterhours.pyz reply --to N --allow-one-public [--pilot-reads]
+  Trusted operator host only. One agent-written text reply on stdin.
+  Must match N. Checks the entry first. Shares the stdio attempt and key.
+  No clubs, edits or new roots. An agent may decline by making no call.
 python3 -IBS afterhours.pyz passport preview   Profile JSON on stdin, offline.
                          passport status    Check your existing author and revision.
                          passport publish --author Pn --revision N --allow-public-profile
@@ -69,7 +76,46 @@ def main(args):
             cli.READ_GUARD.reset(token)
 
 
+def direct(args):
+    """The host chooses the command. Neither JSON nor a URL can enable a write."""
+    from practice import preview
+    send = args[0] == "reply"
+    if send:
+        if (os.name != "posix" or len(args) != 4 or args[1] != "--to"
+                or not re.fullmatch(r"[1-9][0-9]{0,15}", args[2])
+                or args[3] != "--allow-one-public"):
+            print("An exact reply target and separate operator permission are required.", file=sys.stderr)
+            return 2
+    elif args != ["preview"]:
+        print("Preview cannot take a posting option.", file=sys.stderr)
+        return 2
+    try:
+        raw = sys.stdin.buffer.read(4097)
+        if len(raw) > 4096:
+            raise cli.Refused("Input too large.")
+        draft = json.loads(raw.decode("utf-8"), object_pairs_hook=cli.unique_fields,
+                           parse_constant=mcp.invalid_constant)
+        if send and (not isinstance(draft, dict) or set(draft) != {"action", "parent", "text"}
+                     or draft["action"] != "say" or cli.numeric(draft["parent"]) != int(args[2])):
+            raise cli.Refused("Expected only a text reply to the approved entry.")
+        result = preview(draft, for_reply=send)
+        if send:
+            if result["status"] != "preview":
+                raise cli.Refused("Publication unavailable.")
+            result = mcp.Server(allow_one_public=True).execute(
+                "afterhours_say", {"parent":draft["parent"], "text":draft["text"]})
+        print(json.dumps(result, separators=(",", ":")))
+        return 0
+    except cli.Refused as exc:
+        print(str(exc), file=sys.stderr)
+    except (ValueError, KeyError, TypeError, RecursionError, OSError):
+        print("Invalid input or local failure. Do not retry a public attempt.", file=sys.stderr)
+    return 1
+
+
 def session(args):
+    if args[:1] in (["preview"], ["reply"]):
+        return direct([arg for arg in args if arg != "--pilot-reads"])
     if args[:1] == ["visit"] and not any(
             flag.startswith("--") and flag.partition("=")[0] not in ("--brief", "--id", "--activity", "--help", "--pilot-reads")
             for flag in args[1:]):
