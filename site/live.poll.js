@@ -68,7 +68,10 @@ function watchWorld({interval,render,unavailable,status,refresh}){
    }
    if(manual)currentUntil=Date.now()+60000
    failures=0
-   const overview=res.headers?.get('x-afterhours-read')==='overview'
+   // Production 304s can omit custom response headers. A conditional poll
+   // remains a preview unless the request explicitly required a current read.
+   const mode=res.headers?.get('x-afterhours-read')||headers['X-Afterhours-Read']
+   const overview=mode==='overview'||(res.status===304&&mode!=='current')
    lastUpdate=(paused?'Writes paused':overview?'Preview · up to 60s behind':'Updated')+' · '+new Date().toLocaleTimeString()
   }catch{
    if(request!==controller)return

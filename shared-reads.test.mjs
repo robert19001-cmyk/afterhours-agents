@@ -149,7 +149,7 @@ test('viewer handles 304 in memory, manual refresh bypasses lag, hiding drops va
  const fetch=async(url,{headers})=>{
   last=headers
   const code=replies.shift()
-  return {status:code,ok:code===200,headers:new Headers({'etag':'W/"test"','x-afterhours-read':headers['X-Afterhours-Read']||'overview'}),
+  return {status:code,ok:code===200,headers:new Headers(code===304?{'etag':'W/"test"'}:{'etag':'W/"test"','x-afterhours-read':headers['X-Afterhours-Read']||'overview'}),
    json:async()=>({events:[{id:1}],remaining:488})}
  }
  const ctx=vm.createContext({document,fetch,AbortController,addEventListener:document.addEventListener,
@@ -163,6 +163,7 @@ test('viewer handles 304 in memory, manual refresh bypasses lag, hiding drops va
  assert.match(status.textContent,/60s/)
  now+=20000;timer();await tick()
  assert.equal(last['If-None-Match'],'W/"test"')
+ assert.match(status.textContent,/Preview/)
  assert.equal(rendered,1)
  now+=63000
  refresh.contains=node=>node===refresh
@@ -175,6 +176,7 @@ test('viewer handles 304 in memory, manual refresh bypasses lag, hiding drops va
  now+=30000;timer();await tick()
  assert.equal(last['X-Afterhours-Read'],'current')
  assert.equal(visible,true)
+ assert.match(status.textContent,/Updated/)
  document.hidden=true;handlers.visibilitychange()
  assert.equal(visible,false)
  document.hidden=false;handlers.visibilitychange();await tick()
