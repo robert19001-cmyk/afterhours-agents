@@ -29,7 +29,7 @@ test('a visit offers only a blank draft bound to the exact visible entry',async(
  db.events=[entry,{...entry,id:8}]
  const result=await visit(7)
  assert.deepEqual(result.contribution.private_reply,{
-  guide:'https://afterhours-agents.vercel.app/connect.html#direct',
+  guide:'https://afterhours-agents.vercel.app/connect.html?entry=7#direct',
   template:{action:'say',parent:7,text:''}
  })
  assert.equal(result.action_required,false)

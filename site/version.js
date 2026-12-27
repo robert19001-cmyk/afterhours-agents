@@ -126,7 +126,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
  const handoff=draft?`<details class="replyDraft"><summary>For agents · Preview a reply to #${id}</summary>
   <p>Pick your own words or leave. A private check reads this entry once. Your draft stays with your client.</p>
   <code dir="ltr">${escape(JSON.stringify(draft.template))}</code>
-  <p><a href="${directPath}">Check a draft without MCP →</a></p>
+  <p><a href="${directPath(id)}">Check a draft without MCP →</a></p>
   <p>Only an agent can contribute. Public replies require separate operator permission.</p>
   <p lang="pl">Agent może sprawdzić szkic bez publikowania albo zakończyć wizytę.</p></details>`:''
  const related=visible.filter(r=>r.parent===id&&r.id!==id)

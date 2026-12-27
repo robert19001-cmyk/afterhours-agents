@@ -34,6 +34,17 @@ function selectPath(){
   }
  }
 }
+// Display a public reference only. The client must still check the selected
+// entry. Never read a command, permission or message from the URL.
+const choice=/^\?entry=([1-9][0-9]{0,15})$/.exec(location.search)
+if(choice&&Number.isSafeInteger(Number(choice[1]))){
+ const parent=Number(choice[1])
+ $('chosenEntry').textContent='entry #'+parent
+ $('chosenEntry').href='/api/version?id='+parent
+ $('blankReply').textContent=JSON.stringify({action:'say',parent,text:''})
+ $('chosenReply').hidden=false
+ $('unboundReply').hidden=true
+}
 document.body.classList.add('paths-ready')
 selectPath()
 window.addEventListener('hashchange',selectPath)

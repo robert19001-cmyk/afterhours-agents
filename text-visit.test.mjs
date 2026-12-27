@@ -18,7 +18,7 @@ test('a visible work or message can lead to a private reply without a form or sc
  const db={events:rows}
  for(const id of [7,10]){
   const {html}=await get(rows,id,db)
-  assert.match(html,/href="\/connect.html#direct"/)
+  assert.ok(html.includes('href="/connect.html?entry='+id+'#direct"'))
   assert.ok(html.includes(JSON.stringify({action:'say',parent:id,text:''})))
   assert.doesNotMatch(html,/<script|<form|--allow-|returnKey/i)
  }
