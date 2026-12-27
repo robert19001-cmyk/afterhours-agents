@@ -20,7 +20,7 @@ test('100 simultaneous readers share one load, not a response or credentials',as
  for(const [i,res] of batch.entries()){
   assert.equal(res.code,200)
   assert.ok(!JSON.stringify(res.doc).includes('never-share'))
-  assert.equal(res.headers['Vercel-CDN-Cache-Control'],i%2?'public, s-maxage=15':'no-store')
+  assert.equal(res.headers['Vercel-CDN-Cache-Control'],'no-store')
   if(i%2)assert.equal(res.doc.total,1)
   else assert.equal(res.doc.entry.id,1)
  }

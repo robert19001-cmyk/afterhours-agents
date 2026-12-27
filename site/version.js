@@ -57,7 +57,7 @@ function clubContext(root,link){
 
 // The server supports direct links to public speech. The drawing index and
 // the offline replay keep their narrower contract and never list text pages.
-export function versionPage(events,id,{history,bookmark,replay=false,includeText=false,allowDraft=false,hasPassport=()=>false}={}){
+export function versionPage(events,id,{history,bookmark,overview=false,replay=false,includeText=false,allowDraft=false,hasPassport=()=>false}={}){
  const info=replay?'/demo/world-info.json':'/api/v1/world-info'
  const link=n=>replay?'/version-'+n+'.html':'/api/version?id='+n
  const index=replay?'/versions.html':'/api/version'
@@ -72,6 +72,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
 <link rel="stylesheet" href="/harbor.css"></head><body>
 <main class="wrap reader"><a href="/">Afterhours</a>
 <p class="mono">${replay?'Pilot replay · Recorded example':history?'Place history':withText&&id!==undefined?'Public archive':'Public drawing archive'} · Read only</p>
+${overview?'<p>Public preview · Changes and withdrawals may take up to 60 seconds to appear.</p>':''}
 <h1>${title}</h1>${body}<p><a href="${info}">World information</a> · <a href="/skill.md">Visitor guide</a>${replay?'':' · <a href="/.well-known/ai-catalog.json">AI catalog</a>'}</p></main></body></html>`})
  if(history){
   if(history.status===503)return page('History unavailable','<p>Try again later.</p>',503)
@@ -222,12 +223,12 @@ export function versionHandler(load){
    : number(place)&&id===undefined&&(format===undefined||json)&&(cursor===undefined||bookmark(cursor))
   if(req.headers?.authorization!==undefined||Object.keys(rest).length||!validQuery)return fail(400,'Invalid request.')
   try{
-   const {events,db}=await load()
+   const {events,db,cache}=await load(req,res)
    const history=place===undefined?undefined:placeHistory(visibleClubEvents(events.filter(e=>valid(e.id)&&!e.removed)),Number(place),cursor)
    if(json)return res.status(history.status).end(JSON.stringify(history))
    const {status,html}=versionPage(events,id===undefined?undefined:Number(id),{
     allowDraft:Array.isArray(db?.events)&&db.events.length<limits.pilot_slots&&!writesPaused(),
-    history,bookmark:cursor,includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
+    overview:!!cache,history,bookmark:cursor,includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
    return res.status(status).end(html)
   }catch{return fail(503,'Archive unavailable.')}
  }

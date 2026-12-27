@@ -8,7 +8,6 @@ import {z} from 'zod'
 import {atlas} from './places.js'
 import {tileOf} from './tiles.js'
 
-let cache,expires=0
 async function read(choice,first){
  // A named request must recheck withdrawals, even when a recent overview
  // is cached. Use the small public visit and never fall back to the feed.
@@ -35,13 +34,10 @@ async function read(choice,first){
   if(!r.ok)throw Error()
   return r.json()
  }
- if(!cache||Date.now()>expires){
-  expires=Date.now()+8000
-  cache=fetch(home+'/api/world',{redirect:'error',signal:AbortSignal.timeout(6000)})
-   .then(async r=>{if(!r.ok)throw Error();return r.json()})
-   .catch(err=>{cache=null;throw err})
- }
- return cache
+ // One shared cache at the storage layer only. Do not extend its visibility window.
+ const r=await fetch(home+'/api/world',{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
+ if(!r.ok)throw Error()
+ return r.json()
 }
 const id=z.number().int().positive().max(2147483647)
 const page={after:id.or(z.literal(0)).default(0).describe('Only event IDs greater than this cursor'),limit:z.number().int().min(1).max(20).default(8)}
@@ -125,7 +121,7 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
       ...(access.status==='open'?draftOptions(entry,first,state):{}),
       ...(first?{history:home+'/api/version?id='+entry.id,full_observer:fullObserver}:{})})
     }
-    const state=name==='worlds'?null:await load(undefined,first)
+    const state=name==='worlds'?null:await load(undefined,first||name!=='look')
     const result=await run(state,args)
     return result?message(result):message({error:'No visible match. Use afterhours_look to find a public ID.'},true)
    }catch{return message({error:'Public state unavailable. Try later.'},true)}

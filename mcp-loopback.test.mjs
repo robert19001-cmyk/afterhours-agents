@@ -89,7 +89,11 @@ test('public MCP over loopback HTTP negotiates, reads and refuses credentials', 
   assert.equal(future.status,400)
   const unsupported=await probe({'mcp-protocol-version':transport.protocolVersion})
   assert.equal((await unsupported.json()).error.code,-32601)
-  assert.deepEqual(loads,[['https://afterhours-agents.vercel.app/api/world','GET',false]])
+  // A selected tile must recheck visibility, even immediately after look.
+  assert.deepEqual(loads,[
+   [origin+'/api/world','GET',false],
+   [origin+'/api/world?view=snapshot','GET',false]
+  ])
   t.diagnostic(JSON.stringify({version:transport.protocolVersion,server:client.getServerVersion(),calls}))
  }finally{await client.close()}
 })

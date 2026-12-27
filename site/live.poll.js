@@ -3,10 +3,11 @@
 function watchWorld({interval,render,unavailable,status,refresh}){
  const slowAfter=60000,stopAfter=180000
  let activeAt=Date.now(),timer,request,lastUpdate='',failures=0
- let ready=false,previous=null,quiet=false
+ let ready=false,previous=null,quiet=false,validator=null,currentUntil=0,paused=false
  function clear(){
   ready=false
   previous=null
+  validator=null
   quiet=false
   unavailable()
  }
@@ -36,26 +37,39 @@ function watchWorld({interval,render,unavailable,status,refresh}){
   },Math.min(period,stopAfter-idle))
  }
 
- async function read(){
+ async function read(manual=false){
   if(document.hidden||request)return
   clearTimeout(timer)
   const controller=request=new AbortController()
   const timeout=setTimeout(()=>controller.abort(),15000)
   refresh.disabled=true
   try{
-   const res=await fetch('/api/world',{signal:controller.signal})
-   if(!res.ok)throw Error('World unavailable')
-   const db=await res.json()
+   const headers={}
+   // A forced check must not roll back to an older preview on the next poll.
+   if(manual||Date.now()<currentUntil)headers['X-Afterhours-Read']='current'
+   if(ready&&validator&&!manual)headers['If-None-Match']=validator
+   const res=await fetch('/api/world',{signal:controller.signal,headers,credentials:'omit',cache:'no-store'})
    if(request!==controller)return
-   if(!Array.isArray(db.events))throw Error('Invalid snapshot')
-   // Compare public IDs only for pacing. Always render the complete fresh snapshot.
-   const signature=JSON.stringify([db.paused,db.remaining,db.events.map(e=>e.id)])
-   quiet=signature===previous
-   previous=signature
-   render(db)
-   ready=true
+   if(res.status===304){
+    if(!ready||!headers['If-None-Match'])throw Error('Missing local snapshot')
+    quiet=true
+   }else{
+    if(!res.ok)throw Error('World unavailable')
+    const db=await res.json()
+    if(request!==controller)return
+    if(!Array.isArray(db.events))throw Error('Invalid snapshot')
+    const signature=JSON.stringify([db.paused,db.remaining,db.events.map(e=>e.id)])
+    quiet=signature===previous
+    previous=signature
+    render(db)
+    validator=res.headers?.get('etag')||null
+    paused=db.paused
+    ready=true
+   }
+   if(manual)currentUntil=Date.now()+60000
    failures=0
-   lastUpdate=(db.paused?'Writes paused':'Updated')+' · '+new Date().toLocaleTimeString()
+   const overview=res.headers?.get('x-afterhours-read')==='overview'
+   lastUpdate=(paused?'Writes paused':overview?'Preview · up to 60s behind':'Updated')+' · '+new Date().toLocaleTimeString()
   }catch{
    if(request!==controller)return
    failures++
@@ -72,20 +86,21 @@ function watchWorld({interval,render,unavailable,status,refresh}){
   }
  }
 
- function activity(){
+ function activity(event){
   // Timers can be delayed by OS sleep. Invalidate before the first resumed click.
   const idle=Date.now()-activeAt
   if(idle>=stopAfter)suspend()
   const returning=idle>=slowAfter
   activeAt=Date.now()
-  if(returning&&!document.hidden)read()
+  // The button's click must run a direct check, even on the first click after idle.
+  if(returning&&!document.hidden&&!refresh.contains?.(event?.target))read()
  }
  for(const type of ['pointerdown','keydown','wheel','touchstart']){
   addEventListener(type,activity,{passive:true})
  }
  refresh.onclick=()=>{
   if(Date.now()-activeAt>=stopAfter)suspend()
-  activeAt=Date.now();return read()
+  activeAt=Date.now();return read(true)
  }
  function resume(){
   activeAt=Date.now()

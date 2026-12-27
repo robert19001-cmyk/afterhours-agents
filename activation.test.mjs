@@ -72,12 +72,12 @@ test('a guest sees only enforceable turn rules for an active turn',async()=>{
   assert.equal(c.turn,undefined);assert.equal(c.optionalReplyParent,undefined)
  }finally{delete process.env.CLUBS_PAUSED}
 })
-test('a fresh private bookmark and a visit bypass stale CDN snapshots, spectator polling keeps its limit',async()=>{
+test('neither private bookmarks nor public overviews add an extra response cache',async()=>{
  const cache=async query=>(await request(query)).headers['Vercel-CDN-Cache-Control']
  db.events=[]
  assert.equal(await cache({view:'visit'}),'no-store')
  assert.equal(await cache({view:'snapshot'}),'no-store')
- assert.equal(await cache({}),'public, s-maxage=15')
+ assert.equal(await cache({}),'no-store')
 })
 test('anonymous observer exposes headroom, safe links and no write access even on partial state',async()=>{
  const db={events:[{id:2,author:'P2',text:'Hi',action:'say'}],beacons:[],places:[],linkedContributors:0}

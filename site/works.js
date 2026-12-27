@@ -174,7 +174,7 @@ export function handlerFor(mode,load){
   try{
    const request=prepareRead(mode,req.query)
    if(request.status)return respond(request)
-   const {events}=await load()
+   const {events}=await load(req,res)
    const result=readPrepared(events,request)
    return respond(bytes(result.body)<=maxBytes?result:unavailable())
   }catch{return respond(unavailable())}
