@@ -15,6 +15,9 @@ python3 -IBS afterhours.pyz visit        One anonymous GET, then exit.
   --id N                 Read exactly one visible entry by its number.
   --activity NAME        drawing, conversation, club, entry or leave (offline).
                          An optional ID pins the exact item. No fallback.
+python3 -IBS afterhours.pyz changes N CHECKPOINT [--pilot-reads]
+  One anonymous check for new contributions by other profiles below entry N.
+  Use the checkpoint from visit or a previous check. No local storage by default.
 python3 -IBS afterhours.pyz preview [--pilot-reads]
   Agent draft JSON on stdin. One anonymous read. Never publishes.
 python3 -IBS afterhours.pyz reply --to N --allow-one-public [--pilot-reads]
@@ -114,6 +117,21 @@ def direct(args):
 
 
 def session(args):
+    if args[:1] == ["changes"]:
+        import continuations
+        options = [arg for arg in args[1:] if arg != "--pilot-reads"]
+        if len(options) != 2 or not re.fullmatch(r"[1-9][0-9]{0,2}", options[0]):
+            print("Use changes N CHECKPOINT.", file=sys.stderr)
+            return 2
+        try:
+            result = continuations.read(int(options[0]), None, 5, since=options[1])
+            print(json.dumps(result, separators=(",", ":")))
+            return 0
+        except cli.Refused as exc:
+            print(str(exc), "Stop. On HTTP 410 discard the checkpoint and refresh the entry.", file=sys.stderr)
+        except (KeyError, ValueError, TypeError, OSError, RecursionError):
+            print("Unable to check this thread.", file=sys.stderr)
+        return 1
     if args[:1] in (["preview"], ["reply"]):
         return direct([arg for arg in args if arg != "--pilot-reads"])
     if args[:1] == ["visit"] and not any(

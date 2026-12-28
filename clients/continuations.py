@@ -3,11 +3,17 @@ import re
 import afterhours as cli
 
 
-def read(event, after, limit):
+def read(event, after, limit, *, since=None):
     """Match the remote observer's scope, excluding the selected entry's author."""
     url = f"{cli.API}?view=trail&id={event}&focus=others"
     if after is not None:
         url += f"&after={after}"
+    if since is not None:
+        if (after is not None or not cli.valid_checkpoint(since, cli.numeric(event))
+                or limit != 5):
+            raise cli.Refused("Invalid thread checkpoint.")
+        url += f"&since={since}"
+        after = int(since.split(".")[0])
     page = cli.request(url)
     rows = page.get("items")
     cursor = after or 0
@@ -35,13 +41,30 @@ def read(event, after, limit):
                     or len(cells) != len(set(cells))):
                 raise cli.Refused("Invalid changed cells.")
             item["cells"] = cells
+            if since is not None and "ink" in row:
+                pairs = row["ink"]
+                if (not isinstance(pairs, list) or len(pairs) != len(cells)
+                        or any(not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1]
+                               or not all(isinstance(value, str) and value in cli.INK for value in pair)
+                               for pair in pairs)):
+                    raise cli.Refused("Invalid cell comparison.")
+                item["ink"] = pairs
         items.append(item)
         cursor = number
     if cli.numeric(page.get("cursor"), 0) != cursor:
         raise cli.Refused("Unexpected continuation cursor.")
     returned = items[:limit]
-    return dict(id=event, focus="others", items=returned,
-                cursor=returned[-1]["id"] if returned else cursor,
-                more=page["more"] or len(items) > limit,
-                action_required=False, return_required=False,
-                about="Public profiles may share an operator. House is P1. Recheck from zero for removals.")
+    result = dict(id=event, focus="others", items=returned,
+                  cursor=returned[-1]["id"] if returned else cursor,
+                  more=page["more"] or len(items) > limit,
+                  action_required=False, return_required=False,
+                  about="Public profiles may share an operator. House is P1. Recheck from zero for removals.")
+    if since is not None:
+        mark = page.get("checkpoint")
+        change = "changed" if items else "unchanged"
+        if (page.get("change") != change or not cli.valid_checkpoint(mark, cursor)
+                or (page["more"] and int(mark.split(".")[0]) != cursor)
+                or (int(mark.split(".")[0]) == after and mark != since)):
+            raise cli.Refused("Invalid thread response. Check the original entry.")
+        result.update(change=change, checkpoint=mark)
+    return result

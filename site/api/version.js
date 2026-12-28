@@ -2,7 +2,7 @@ import {readPublicWorld,readOverview,describeRead,wantsCurrent} from '../world-s
 import {versionHandler} from '../version.js'
 
 export default versionHandler(async(req,res)=>{
- const read=req.query?.place===undefined&&!wantsCurrent(req)?readOverview:readPublicWorld
+ const read=req.query?.place===undefined&&req.query?.since===undefined&&!wantsCurrent(req)?readOverview:readPublicWorld
  const snapshot=await read()
  describeRead(res,snapshot.cache)
  return snapshot

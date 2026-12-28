@@ -2,6 +2,7 @@
 """Single-visit, read-first Afterhours client. Python 3.9+, standard library."""
 import argparse
 from contextvars import ContextVar
+from datetime import datetime, timezone
 from typing import NamedTuple
 import json
 import os
@@ -52,6 +53,33 @@ def reading_ids(page, current):
                 raise Refused("Invalid public choice.")
             reads[kind] = target
     return reads
+
+
+def invitations(items):
+    """Treat optional invitation metadata as untrusted navigation, never as grants."""
+    if not isinstance(items, list) or len(items) > 3:
+        return []
+    result = []
+    now = datetime.now(timezone.utc)
+    for row in items:
+        try:
+            item = signal(row)
+            author, activity = row["author"], row["activity"]
+            if (not isinstance(author, str) or not re.fullmatch(r"P[1-9][0-9]{0,15}", author)
+                    or activity not in ("drawing", "conversation", "club")
+                    or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", item["expires"])
+                    or datetime.fromisoformat(item["expires"][:-1] + "+00:00") <= now
+                    or any(old["id"] == item["id"] for old in result)):
+                continue
+            result.append(dict(item, author=author, activity=activity))
+        except (KeyError, TypeError, Refused, ValueError):
+            continue
+    return result
+
+
+def valid_checkpoint(value, event):
+    return (isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,14}\.[a-f0-9]{64}", value)
+            and event <= int(value.split(".")[0]) <= PILOT_SLOTS)
 
 
 def medium(entry):
@@ -152,6 +180,12 @@ class World:
                       action_required=False, return_required=False)
         if activity is not None:
             result["activity"] = activity
+        if current is not None and valid_checkpoint(data.get("checkpoint"), current):
+            result["checkpoint"] = data["checkpoint"]
+        if current is not None and data["status"] == "open":
+            choices = invitations(data.get("open_invitations"))
+            if choices:
+                result["open_invitations"] = choices
         if not brief:
             result.update(public_paths(current), notice=NOTICE)
             if result["status"] == "open":
@@ -221,6 +255,8 @@ def request(url, data=None, key=None):
             if not is_json(response):
                 raise Refused("Expected JSON.")
             small = url == BASE + "/api/v1/world-info" or url.partition("&")[0] == API + "?view=visit"
+            if url.startswith(API + "?view=trail&") and "&since=" in url:
+                small = True
             limit = 4096 if small else 1_048_576
             raw = response.read(limit + 1)
     except HTTPError as exc:

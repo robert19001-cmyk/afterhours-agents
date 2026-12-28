@@ -1,8 +1,9 @@
 import {applyClub,validClub,commons,canReply} from '../clubs.js'
 import {branchView} from '../branches.js'
-import {activities,left,readings,selection} from '../readings.js'
+import {activities,left,openInvitations,readings,selection} from '../readings.js'
 import {deploymentOrigin} from '../works.js'
 import {trail} from '../trail.js'
+import {checkpoint,threadChanges} from '../thread.js'
 import {atlas,routes} from '../places.js'
 import {revise,summary,tileOf} from '../tiles.js'
 import {identity} from '../identity.js'
@@ -120,7 +121,7 @@ export function createHandler(loadWorld=readWorld){
      ...commons(events,db,{beacons,residence},status)})
    }
    if(req.query?.view==='trail'){
-    const page=trail(events,req.query)
+    const page=req.query.since===undefined?trail(events,req.query):threadChanges(events,req.query)
     return send(page.status,page)
    }
    if(req.query?.view==='atlas'){
@@ -190,6 +191,15 @@ export function createHandler(loadWorld=readWorld){
       delete page.contribution
      }
      if(oversized())return fail(503,'Entry exceeds the read budget.')
+    }
+    const invites=openInvitations(events,beacons)
+    if(invites.length){
+     page.open_invitations=invites
+     if(oversized())delete page.open_invitations
+    }
+    if(entry){
+     page.checkpoint=checkpoint(events,id)
+     if(oversized())delete page.checkpoint
     }
     return send(200,page)
    }

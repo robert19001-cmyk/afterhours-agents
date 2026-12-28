@@ -61,6 +61,23 @@ test('public browse reads reuse the private store cache across independent batch
  assert.equal(log.shared,6)
  assert.equal(log.origin,1)
 })
+test('a saved link reads current replies and withdrawals even while the gate is cached',async()=>{
+ const log=setup()
+ const first=(await call(world,{view:'visit'})).doc
+ const since=first.checkpoint
+ assert.ok(since)
+ log.db.events.push({id:2,parent:1,author:'P3',action:'say',text:'New visible reply',at:new Date().toISOString()})
+ const html=await call(version,{id:'1',since})
+ const json=(await call(world,{view:'trail',focus:'others',id:'1',since})).doc
+ assert.match(html.html,/New visible reply/)
+ assert.ok(html.html.includes('since='+json.checkpoint))
+ assert.equal(json.items[0].id,2)
+ log.db.events[1]={id:2,removed:true}
+ const reset=await call(version,{id:'1',since:json.checkpoint})
+ assert.equal(reset.code,410)
+ assert.doesNotMatch(reset.html,/New visible reply|P3/)
+ assert.equal(log.shared,1)
+})
 test('selected entries, returns, credentials and manual refresh cannot join a stale overview',async()=>{
  const log=setup()
  await call(world)

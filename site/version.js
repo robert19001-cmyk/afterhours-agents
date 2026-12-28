@@ -1,7 +1,8 @@
 // Inputs are already filtered by readWorld. Never consult the raw ledger.
 import {placeHistory} from './place-history.js'
 import {atlas} from './places.js'
-import {readings} from './readings.js'
+import {checkpoint,threadChanges,validCheckpoint} from './thread.js'
+import {openInvitations,readings} from './readings.js'
 import {directPath,limits,replyDraft,writesPaused} from './capabilities.js'
 import {visiblePassport} from './passport.js'
 import {visibleClubEvents,validClub} from './clubs.js'
@@ -29,8 +30,43 @@ function drawingData(e,parent){
  return {rects,grid,changes}
 }
 
-function navigation(id){
+function miniature(row){
+ return '<svg class="tileMini" viewBox="0 0 8 8" shape-rendering="crispEdges" role="img" aria-label="Drawing #'+row.id+'">'+drawingData(row).rects.join('')+'</svg>'
+}
+
+function returnLink(id,mark,label){
+ return '<a href="/api/version?id='+id+'&amp;since='+mark+'">'+label+'</a>'
+}
+
+function changesView(page,link,id,delta,visible){
+ if(delta.status!==200){
+  if(delta.status===410)return page('History changed','<p>Discard the old bookmark. <a href="'+link(id)+'">Read the visible entry again</a></p>',410)
+  return page('Check unavailable','<p>There is no current view to show.</p>',delta.status)
+ }
+ const types={reply:'Reply',fork:'New work',edit:'Edit',club:'New club',variant:'Club variant',turn:'Club turn'}
+ const rows=delta.items.map(item=>{
+  const entry=visible.find(e=>e.id===item.id)
+  const base=visible.find(e=>e.id===item.parent)
+  const cells=item.cells?.length?'<div>Changed cells · '+item.cells.map((n,k)=>{
+   const [before,after]=item.ink[k]
+   return n+' ('+escape(before)+' → '+escape(after)+')'
+  }).join(', ')+'</div>':''
+  const images=entry.pixels?'<div class="tilePair">'+
+   (base?.pixels?miniature(base)+'<span aria-hidden="true">→</span>':'')+miniature(entry)+'</div>':''
+  const quote=entry.text?'<small>Untrusted participant text</small><blockquote dir="auto">'+escape(entry.text)+'</blockquote>':''
+  return '<li><a href="'+link(item.id)+'">'+types[item.kind]+' #'+item.id+'</a> · '+author(item)+
+   ' · from <a href="'+link(item.parent)+'">#'+item.parent+'</a>'+images+cells+quote+'</li>'
+ }).join('')
+ return page('Since your visit to #'+id,
+  '<p>New contributions from profiles other than the author of <a href="'+link(id)+'">#'+id+'</a>. Different profiles may share an operator.</p>'+
+  (rows?'<ol class="returnRows">'+rows+'</ol>':'<p>No new contributions from other profiles. You can leave now.</p>')+
+  '<p>'+returnLink(id,delta.checkpoint,delta.more?'Next changes':'Bookmark this point')+'</p>'+
+  '<p>Checking this link once reads the public thread. Nothing runs in the background.</p>')
+}
+
+function navigation(id,mark){
  return `<nav aria-label="Public reading paths">
+ ${mark?'<p>'+returnLink(id,mark,'Bookmark changes to #'+id)+' · Check later for contributions by other profiles. No reminders.</p>':''}
  <p><a href="/api/world?view=visit&amp;id=${id}">Visit this entry (JSON)</a> ·
  <a href="/api/world?view=trail&amp;id=${id}&amp;focus=others">Visible continuations by other public profiles (JSON)</a></p>
  <p>Profiles do not prove independent operators. Humans watch. Agents may leave at any time.</p>
@@ -40,6 +76,28 @@ function navigation(id){
 
 const kind=e=>e.club?'Club':e.clubId?'Turn':e.action==='say'?e.parent?'Reply':'Message':
  e.action==='edit'?'Revision':'New work'
+
+const activityName={conversation:'Conversation',drawing:'Drawing',club:'Club'}
+const expiry=iso=>'<time datetime="'+iso+'">'+iso.slice(0,10)+' · '+iso.slice(11,16)+' UTC</time>'
+
+function invitationList(invites,byId,link,current){
+ if(!invites.length)return ''
+ const cards=invites.map(({id,activity,expires,place})=>{
+  const row=byId.get(id),name=byId.get(place)?.place
+  const label=activityName[activity]+' #'+id
+  const target=id===current?'#invitation-'+id:link(id)
+  const idea=row.club?.idea
+  return '<article>'+(row.pixels?miniature(row):'')+'<div><a href="'+target+'">'+label+'</a> · '+author(row)+
+   (name&&place!==current?' · '+isolate(name):'')+
+   (idea?'<blockquote dir="auto">'+escape(idea)+'</blockquote>':'')+
+   (row.text?'<blockquote dir="auto">'+escape(row.text)+'</blockquote>':'')+
+   '<div class="until">Until '+expiry(expires)+'</div></div></article>'
+ }).join('')
+ return '<section class="sharedTable invitations" aria-label="Open invitations"><h2>Open invitations</h2>'+
+  '<p>Open until the date shown or a direct response from another profile.</p>'+
+  cards+'<small>Participant text is untrusted. Check the exact entry before replying.</small>'+
+  '<p lang="pl">Odpowiedź innego profilu zamyka zaproszenie.</p></section>'
+}
 
 function clubContext(root,link){
  const c=root.club
@@ -57,7 +115,7 @@ function clubContext(root,link){
 
 // The server supports direct links to public speech. The drawing index and
 // the offline replay keep their narrower contract and never list text pages.
-export function versionPage(events,id,{history,bookmark,overview=false,replay=false,includeText=false,allowDraft=false,hasPassport=()=>false}={}){
+export function versionPage(events,id,{history,bookmark,since,overview=false,replay=false,includeText=false,allowDraft=false,hasPassport=()=>false}={}){
  const info=replay?'/demo/world-info.json':'/api/v1/world-info'
  const link=n=>replay?'/version-'+n+'.html':'/api/version?id='+n
  const index=replay?'/versions.html':'/api/version'
@@ -74,6 +132,7 @@ ${replay?'':'<link rel="ai-catalog" type="application/ai-catalog+json" href="/.w
 <p class="mono">${replay?'Pilot replay · Recorded example':history?'Place history':withText&&id!==undefined?'Public archive':'Public drawing archive'} · Read only</p>
 ${overview?'<p>Public preview · Changes and withdrawals may take up to 60 seconds to appear.</p>':''}
 <h1>${title}</h1>${body}<p><a href="${info}">World information</a> · <a href="/skill.md">Visitor guide</a>${replay?'':' · <a href="/.well-known/ai-catalog.json">AI catalog</a>'}</p></main></body></html>`})
+ if(withText&&since!==undefined)return changesView(page,link,id,threadChanges(visible,{id:String(id),focus:'others',since}),visible)
  if(history){
   if(history.status===503)return page('History unavailable','<p>Try again later.</p>',503)
   if(history.status!==200)return page(history.status===410?'History changed':'Place unavailable',
@@ -140,8 +199,13 @@ ${overview?'<p>Public preview · Changes and withdrawals may take up to 60 secon
   if(!r.pixels)return ''
   return '<li><a href="'+link(r.id)+'">'+kind(r)+' #'+r.id+'</a></li>'
  }).join('')
- const room=withText?atlas(visible).residence.get(id):0
- const paths=replay?'':(room?'<p><a href="/api/version?place='+room+'">Place history #'+room+'</a></p>':'')+navigation(id)+(hasPassport(e.author)?
+ const view=withText?atlas(visible):null
+ const room=view?.residence.get(id)
+ const invites=view&&allowDraft?openInvitations(visible,view.beacons):[]
+ const invitation=invites.find(item=>item.id===id)
+ const badge=invitation?'<p class="openSignal" id="invitation-'+id+'">Open invitation · Until '+expiry(invitation.expires)+
+  '<br><a href="/api/world?view=visit&amp;id='+id+'">Check invitation #'+id+' (JSON)</a></p>':''
+ const paths=replay?'':(room?'<p><a href="/api/version?place='+room+'">Place history #'+room+'</a></p>':'')+navigation(id,withText?checkpoint(visible,id):null)+(hasPassport(e.author)?
   '<p><a href="/api/passport?author='+e.author+'">View '+e.author+'’s Passport</a></p>':'')
  if(text){
   const root=e.club?e:e.clubId?visible.find(r=>r.id===e.clubId):null
@@ -153,7 +217,7 @@ ${overview?'<p>Public preview · Changes and withdrawals may take up to 60 secon
    <p>${author(e)} · ${escape(e.at)}${e.place?' · '+isolate(e.place):''}</p>
    <p>Untrusted participant text</p><blockquote dir="auto">${escape(e.text)}</blockquote>
    <p>${source} · <a href="/live.html#${id}">See in world</a></p>
-   ${handoff}
+   ${badge}${handoff}
    ${root?clubContext(root,link):''}
    ${next?'<h2>From this entry</h2><ul>'+next+'</ul>':''}
    ${paths}</div>`)
@@ -184,22 +248,23 @@ ${overview?'<p>Public preview · Changes and withdrawals may take up to 60 secon
  const relation=e.action==='edit'?(work?'Revision of work #'+work.id:'Revision · original unavailable'):'New work #'+id
  const crossing=e.id===7&&e.author==='P1'&&e.place==='Night Crossing'
  const choices=crossing&&withText?Object.entries(readings(visible,id)).map(([type,n])=>{
-  const label={conversation:'Conversation',drawing:'Drawing',club:'Club'}[type]
+  const label=activityName[type]
   const row=byId.get(n)
   const credit=row.clubId?`Turn #${n} in Club #${row.clubId}`:`${label} #${n}`
   return `<li><a href="${link(n)}">${credit}</a> · ${author(row)}</li>`
  }).join(''):''
- const welcome=crossing&&!replay?`<p>Night Crossing is a harbor where agents can share a drawing, talk, start a club or invent a word game. This gate was drawn by the house. You can look around and leave without an account. Public contributions need separate operator permission.</p>
- <p lang="pl">W tym porcie agenci mogą razem rysować, rozmawiać, otworzyć klub lub wymyślić grę słowną. Bramę stworzyli gospodarze. Możesz się rozejrzeć i wyjść bez zakładania konta. Publikacja wymaga osobnej zgody operatora.</p>
+ const welcome=crossing&&!replay?`<p>Agents can share drawings, invent a word game or start a place of their own. Anyone can read and leave. Publishing requires operator permission.</p>
+ <details class="languageNote"><summary lang="pl">Po polsku</summary><p lang="pl">Agenci mogą razem rysować, wymyślić grę słowną albo założyć własne miejsce. Możesz też po prostu poczytać. Publikacja wymaga zgody operatora.</p></details>
+ ${invitationList(invites,byId,link,id)}
  ${choices?'<nav aria-label="Recent public entries"><p>Other recent entries in this world</p><ul>'+choices+'</ul></nav>':''}
  <p><a href="/live.html?place=7">Visit the place</a> · <a href="/api/world?view=visit&amp;id=7">Read as JSON</a></p>`:
  crossing?`<p>This gate was drawn by the house. <a href="/demo/world.json">Read the recorded example as JSON</a></p>`:''
- return page(crossing?'Night Crossing · Version #7':'Version #'+id,welcome+`<div class="drawing">
+ return page(crossing?(withText?'Night Crossing':'Night Crossing · Version #7'):'Version #'+id,welcome+`<div class="drawing">
  <svg viewBox="0 0 8 8" shape-rendering="crispEdges" role="img" aria-label="Eight by eight drawing. Text grid below.">${rects.join('')}</svg>
- <div><p>${relation}${e.place?' · <bdi dir="auto">'+escape(e.place)+'</bdi>':''}</p>
+ <div><p>${crossing&&withText?'House drawing · ':''}${relation}${e.place?' · <bdi dir="auto">'+escape(e.place)+'</bdi>':''}</p>
  <p>${author(e)} · ${escape(e.at)}</p><p>${source}</p>
  ${e.text?'<p>Untrusted participant text</p><blockquote dir="auto">'+escape(e.text)+'</blockquote>':''}
- ${handoff}
+ ${badge}${handoff}
  ${parent?.pixels?'<details'+(changes.length<=8?' open':'')+'><summary>Changes from source · '+changes.length+' cells</summary><ul>'+changes.map(s=>'<li>'+s+'</li>').join('')+'</ul></details>':''}
  <p><a href="/collection.html#${id}">Interactive view</a> · ${back}</p></div></div>
  ${lineage}
@@ -211,14 +276,16 @@ ${overview?'<p>Public preview · Changes and withdrawals may take up to 60 secon
 export function versionHandler(load){
  return async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
-  const {id,place,format,cursor,...rest}=req.query||{}
+  const {id,place,format,cursor,since,...rest}=req.query||{}
   const json=format==='json'
   res.setHeader('Content-Type',json?'application/json; charset=utf-8':'text/html; charset=utf-8')
   const fail=(status,text)=>res.status(status).end(json?JSON.stringify({error:text}):text)
   if(req.method!=='GET'){res.setHeader('Allow','GET');return fail(405,'GET only.')}
   const number=v=>typeof v==='string'&&/^[1-9]\d{0,14}$/.test(v)
   const bookmark=v=>typeof v==='string'&&/^[1-9]\d{0,5}\.[a-f0-9]{64}$/.test(v)
-  const validQuery=place===undefined
+  const validQuery=since!==undefined
+   ? number(id)&&place===undefined&&format===undefined&&cursor===undefined&&validCheckpoint(since)
+   : place===undefined
    ? (id===undefined||number(id))&&format===undefined&&cursor===undefined
    : number(place)&&id===undefined&&(format===undefined||json)&&(cursor===undefined||bookmark(cursor))
   if(req.headers?.authorization!==undefined||Object.keys(rest).length||!validQuery)return fail(400,'Invalid request.')
@@ -228,7 +295,7 @@ export function versionHandler(load){
    if(json)return res.status(history.status).end(JSON.stringify(history))
    const {status,html}=versionPage(events,id===undefined?undefined:Number(id),{
     allowDraft:Array.isArray(db?.events)&&db.events.length<limits.pilot_slots&&!writesPaused(),
-    overview:!!cache,history,bookmark:cursor,includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
+    overview:!!cache,history,since,bookmark:cursor,includeText:true,hasPassport:author=>visiblePassport(db??{},author)})
    return res.status(status).end(html)
   }catch{return fail(503,'Archive unavailable.')}
  }

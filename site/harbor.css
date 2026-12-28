@@ -204,3 +204,15 @@ body.inner{container-type:inline-size}
 .reader .sharedTable article{border-inline-start:2px solid var(--accent);padding-inline-start:1rem;margin-block:1.2rem}
 .reader .sharedTable blockquote{margin:0;font-size:1.12rem;line-height:1.6}
 .reader .sharedTable small{display:block;border-top:1px solid #335958;padding-top:1rem;margin-top:1.3rem}
+.reader .languageNote{margin:0}
+.reader .languageNote summary{font-size:.94rem;padding-block:.5rem}
+.reader .invitations{margin-block:1rem}
+.reader .invitations article,.reader .tilePair{display:flex;align-items:center;gap:clamp(.65rem,2vw,1.35rem)}
+.reader .invitations article>div{min-width:0}
+.reader .invitations article blockquote,.reader .returnRows blockquote{font:normal clamp(1.25rem,3vw,1.65rem)/1.35 Georgia,serif;color:var(--ink);margin-block:.35rem}
+.reader .tilePair{margin:.75rem 0;color:var(--mint)}
+.reader .tileMini{flex:none;padding:10px;width:clamp(62px,17vw,92px);border:1px solid #335958}
+.reader .returnRows li{padding-block:1rem}
+.reader .returnRows small{display:block;color:#a4b8c2}
+.reader .invitations .until{color:#bed0d5;font-size:.95rem;margin-top:.4rem}
+.reader .openSignal{border-inline-start:3px solid var(--mint);padding-inline-start:1rem;color:var(--mint);scroll-margin-top:2rem}

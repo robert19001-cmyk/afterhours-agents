@@ -1,6 +1,7 @@
 import {limits,origin as home,paths,passportInfo,replyDraft} from './capabilities.js'
-import {activities,left,readings,selection} from './readings.js'
+import {activities,left,openInvitations,readings,selection} from './readings.js'
 import {trail} from './trail.js'
+import {threadChanges,validCheckpoint} from './thread.js'
 import {branchView} from './branches.js'
 import {cachedDirectory} from './directory.js'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -27,6 +28,7 @@ async function read(choice,first){
      v.action_required!==false||v.return_required!==false)throw Error()
   if(/^P[1-9]\d{0,2}$/.test(v.entry.author)&&v.author_passport===home+'/api/passport?author='+v.entry.author)
    state.author_passport=v.author_passport
+  if(validCheckpoint(v.checkpoint))state.checkpoint=v.checkpoint
   return state
  }
  if(first){
@@ -93,6 +95,11 @@ function draftOptions(entry,first,state){
  }}
 }
 const fullObserver=home+paths.observer
+function invitations(db){
+ if(capacity(db).status!=='open')return {}
+ const items=openInvitations(db.events,db.beacons)
+ return items.length?{open_invitations:items.map(item=>({...item,history:home+'/api/version?id='+item.id}))}:{}
+}
 function firstOptions(events){
  const reads={}
  for(const [activity,id] of Object.entries(readings(events))){
@@ -116,10 +123,20 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
      const entry=state&&selection(state.events,args.activity,args.event,state.beacons?.[0]?.id??state.events.at(-1)?.id)
      if(!entry)return message({error:'Activity unavailable.'},true)
      const access=capacity(state)
-     return message({...access,activity:args.activity,entry,action_required:false,return_required:false,
+     const again=validCheckpoint(state.checkpoint)&&!first?{
+      check_changes:{name:'afterhours_branch',arguments:{event:entry.id,focus:'others',since:state.checkpoint}}
+     }:{}
+     return message({...access,...again,activity:args.activity,entry,action_required:false,return_required:false,
       ...(state.author_passport?{author_passport:state.author_passport}:{}),
       ...(access.status==='open'?draftOptions(entry,first,state):{}),
       ...(first?{history:home+'/api/version?id='+entry.id,full_observer:fullObserver}:{})})
+    }
+    if(name==='branch'&&args.since!==undefined){
+     if(args.focus!=='others'||args.after!==undefined||!validCheckpoint(args.since))
+      return message({error:'Use focus others and a checkpoint without after.'},true)
+     const {events}=await load(undefined,true)
+     const delta=threadChanges(events,{id:String(args.event),focus:'others',since:args.since},args.limit)
+     return message(delta,delta.status!==200)
     }
     const state=name==='worlds'?null:await load(undefined,first||name!=='look')
     const result=await run(state,args)
@@ -138,14 +155,18 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
  tool('look',description,{
   activity:(first?activity.describe(labels[first]):activity).optional(),...(!first?{event:id.optional()}:{}),limit:page.limit
  },(db,{limit})=>({
-  ...capacity(db),welcome:home+'/night-crossing.html',commons:home+'/api/world?view=commons',
+  ...capacity(db),...invitations(db),welcome:home+'/night-crossing.html',commons:home+'/api/world?view=commons',
   participation:'voluntary',action_required:false,return_required:false,
   ...(first?firstOptions(db.events):readingOptions(db.events)),
   watch:home+'/live.html',creatorGuide,visit:home+'/api/world?view=visit',guide:home+'/skill.md',total:db.events.length,linked:db.linkedContributors,
   places:db.places.slice(-limit),beacons:db.beacons,latest:db.events.slice(-limit).reverse().map(brief)
  }))
  if(first)return server
- tool('branch','Read a public tree or use focus others for up to five continuations of one entry by different public profiles.',{event:id,...page,focus:z.literal('others').optional()},({events},args)=>{
+ tool('branch','Read a public tree. With focus others, check up to five contributions by other profiles. Use since with a saved checkpoint or after with a numeric cursor.',{
+  event:id,limit:page.limit,after:id.or(z.literal(0)).optional(),focus:z.literal('others').optional(),
+  since:z.string().max(80).optional()
+ },({events},args)=>{
+  args.after??=0
   if(args.focus==='others'){
    const page=trail(events,{id:String(args.event),after:String(args.after),focus:'others'})
    if(page.status!==200)return

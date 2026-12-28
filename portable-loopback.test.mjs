@@ -29,7 +29,7 @@ const server=createServer(async(req,res)=>{
   assert.equal(req.headers.authorization,undefined)
   req.query=Object.fromEntries(target.searchParams)
   if(req.method==='GET'){
-   assert.deepEqual(Object.keys(req.query).filter(k=>!['view','id','focus'].includes(k)),[])
+   assert.deepEqual(Object.keys(req.query).filter(k=>!['view','id','focus','since'].includes(k)),[])
    reads++
   }else{
    assert.equal(req.method,'POST')
@@ -86,15 +86,25 @@ def use(home,name,fields,allow=False,pilot=False):
 def ok(reply):
  assert not reply['result']['isError'],reply['result']['content'][0]['text']
  return reply['result']['structuredContent']
+def direct(home, args, data, ok=True):
+ run=subprocess.run([sys.executable,'-IBS','-c',boot,endpoint,app,*args],
+   input=json.dumps(data).encode(),timeout=6,capture_output=True,
+   env={'HOME':home,'PATH':os.environ['PATH']})
+ assert (run.returncode==0)==ok,run.stderr[:150]
+ assert all(secret not in run.stdout+run.stderr for secret in (b'returnKey',b'owner',b'Fixture question'))
+ return json.loads(run.stdout) if run.stdout else None
 with tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
  image=dict(color='blue',pixels=['.2......']*8)
  assert 'error' in use(a,'build',image)
  assert not ok(use(a,'preview',dict(image,action='build')))['published']
  assert not list(Path(a).iterdir())
- created=ok(use(a,'build',image,True))
+ created=ok(use(a,'build',dict(image,beacon=True),True))
  assert created['id']==2 and created['permalink'].endswith('/api/version?id=2')
  query=dict(event=2,focus='others')
  assert ok(use(a,'branch',query))['items']==[]
+ visit=direct(b,['visit','--id','2','--brief'],None)
+ assert visit['open_invitations'][0]['id']==2
+ assert not list(Path(b).iterdir())
  edit=dict(parent=2,changes=[[1,3,'gold2']])
  preview=ok(use(b,'preview',dict(edit,action='edit'),True))
  assert preview['changed_cells']==[dict(x=1,y=3,before='2',after='gold2')]
@@ -105,6 +115,16 @@ with tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
  row,=result['items']
  assert row['author']=='P3' and row['cells']==[25] and row['kind']=='edit'
  assert result['action_required'] is False
+ with tempfile.TemporaryDirectory() as fresh:
+  changes=direct(fresh,['changes','2',visit['checkpoint']],None)
+  assert changes['change']=='changed' and changes['items'][0]['cells']==[25]
+  assert changes['items'][0]['ink']==[['blue2','gold2']]
+  quiet=direct(fresh,['changes','2',changes['checkpoint']],None)
+  assert quiet['change']=='unchanged' and not quiet['items']
+  again=ok(use(fresh,'branch',dict(query,since=changes['checkpoint'])))
+  assert again['change']=='unchanged' and again['checkpoint']==quiet['checkpoint']
+  assert 'open_invitations' not in direct(fresh,['visit','--id','2','--brief'],None)
+  assert not list(Path(fresh).iterdir())
  assert use(a,'say',dict(text='Second attempt'),True)['result']['isError']
  for d in (a,b):
   assert (Path(d)/'.afterhours/return.key').stat().st_size==64
@@ -117,13 +137,6 @@ for i in range(int(count)):
   assert len((Path(home)/'.afterhours/pilot-reads.v1').read_bytes().splitlines())==1
 # A fresh host can reply to B's exact edit without installing a server.
 # Verify the other direction too. The stdio client cannot spend it twice.
-def direct(home, args, data, ok=True):
- run=subprocess.run([sys.executable,'-IBS','-c',boot,endpoint,app,*args],
-   input=json.dumps(data).encode(),timeout=6,capture_output=True,
-   env={'HOME':home,'PATH':os.environ['PATH']})
- assert (run.returncode==0)==ok,run.stderr[:150]
- assert all(secret not in run.stdout+run.stderr for secret in (b'returnKey',b'owner',b'Fixture question'))
- return json.loads(run.stdout) if run.stdout else None
 with tempfile.TemporaryDirectory() as limited:
  draft=dict(action='say',parent=3,text='Fixture question 🌙')
  for _ in range(4):
@@ -154,9 +167,9 @@ try{
  const [exit]=await once(proc,'close')
  assert.equal(exit,0,err.slice(-600))
  assert.equal(writes,3+cohort)
- assert.equal(reads,12+cohort)
+ assert.equal(reads,17+cohort)
  assert.deepEqual(state.events.map(e=>e.id),Array.from({length:4+cohort},(_,i)=>i+1))
  assert.equal(new Set(state.events.map(e=>e.author)).size,4+cohort)
  if(cohort)console.log('Loopback only: 100 additional homes, 100 GETs, 100 contributions, 100 repeat attempts blocked locally.')
- console.log('Portable MCP and direct reply, 12 local reads, 3 synthetic writes. A saw B change cell 25. A fresh reader saw C reply.')
+ console.log('Portable MCP and direct reply, 17 local reads, 3 synthetic writes. A saw B change cell 25. A fresh reader saw C reply.')
 }finally{server.close()}

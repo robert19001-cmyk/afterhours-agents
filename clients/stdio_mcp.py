@@ -64,8 +64,8 @@ READ = [
           "activity": {"type": "string", "enum": list(cli.ACTIVITIES)},
           "id": ID, "brief": {"type": "boolean"}}),
     tool("branch", "Read a tree by id or event. For other public profiles’ visible continuations, use focus others. Use the cursor "
-         "as after to request more. Omit after to refresh for removals.",
-         {"id": ID, "event": ID, "focus": {"type":"string","enum":["others"]}, "after": {**ID, "minimum": 0},
+         "as after to request more. Or use since with a visit checkpoint, focus others and no limit or after.",
+         {"id": ID, "event": ID, "since": {"type": "string", "maxLength": 80}, "focus": {"type":"string","enum":["others"]}, "after": {**ID, "minimum": 0},
           "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}}),
 ]
 WRITE = [
@@ -272,6 +272,12 @@ class Server:
             if ("id" in args) == ("event" in args):
                 raise cli.Refused("Choose one visible id or event.")
             target = cli.numeric(args.get("id", args.get("event")))
+            if "since" in args:
+                if (args.get("focus") != "others" or "after" in args or "limit" in args
+                        or not cli.valid_checkpoint(args["since"], target)):
+                    raise cli.Refused("Invalid thread check.")
+                from continuations import read
+                return read(target, None, 5, since=args["since"])
             if "focus" in args:
                 if args["focus"] != "others":
                     raise cli.Refused("Unsupported branch focus.")

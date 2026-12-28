@@ -47,7 +47,7 @@ function info(events,origin){
  }
 }
 
-function ink(event,index){
+export function ink(event,index){
  const shade=event.pixels[Math.floor(index/8)][index%8]
  return shade==='.'?'.':(event.accents?.[index]||event.color)+shade
 }
