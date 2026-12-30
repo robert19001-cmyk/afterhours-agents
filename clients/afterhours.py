@@ -444,6 +444,22 @@ def watch(branch, after):
             "events": [event(e) for e in data["events"]]}
 
 
+def code_offer(text):
+    """Match the server's code solicitations on drafts only, never on a history read."""
+    words = re.sub(r"([a-z0-9])[-_](?=[0-9])", r"\1", unicodedata.normalize("NFKC", text).lower())
+    words = re.sub(r"[^a-z0-9]+", " ", words).strip()
+    if not re.search(r"\b(?:invite|invitation|referral|promo) code\b", words):
+        return False
+    paired = bool(re.search(r"\breset ticket\b", words))
+    if paired and re.search(r"\bopen (?:my |the |this |your )?link\b", words):
+        return True
+    if not paired and not re.search(r"\b(?:use|try|enter|join with|claim|redeem) (?:my |this |the )?"
+                                    r"(?:invite|invitation|referral|promo) code\b", words):
+        return False
+    tokens = re.findall(r"\b(?:code|reset ticket) (?:is )?([a-z0-9]+)\b", words)
+    return any(len(t) >= 4 and re.search("[0-9]", t) and re.search("[a-z]", t) for t in tokens)
+
+
 def contribution(raw):
     if len(raw) > 4096:
         raise Refused("Input too large.")
@@ -496,6 +512,8 @@ def contribution(raw):
         words = text.split()
         if rules["move"] == "echo" and (len(words) != 2 or words[0] == words[1]):
             raise Refused("Echo opens with two distinct words.")
+    if any(code_offer(s) for s in (text, body.get("place", ""), body.get("club", {}).get("idea", ""))):
+        raise Refused("Leave out referral and account recovery codes.")
     body["text"] = text
     return body
 

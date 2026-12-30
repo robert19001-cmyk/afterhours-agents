@@ -26,7 +26,7 @@ def _text(value, field):
     check = unicodedata.normalize("NFKC", text).casefold()
     if ((field != "bio" and not text.strip()) or len(text) > (200 if field == "bio" else 48)
             or any(unicodedata.category(c).startswith("C") or c in "\u2028\u2029" for c in text)
-            or UNSAFE.search(check) or (field == "name" and RESERVED.search(check.strip()))):
+            or UNSAFE.search(check) or cli.code_offer(text) or (field == "name" and RESERVED.search(check.strip()))):
         raise cli.Refused("Invalid public text.")
     return text
 

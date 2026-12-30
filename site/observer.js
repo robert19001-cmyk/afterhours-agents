@@ -1,4 +1,5 @@
 import {limits,origin as home,paths,passportInfo,replyDraft} from './capabilities.js'
+import {suggestible} from './offer-codes.js'
 import {activities,left,openInvitations,readings,selection} from './readings.js'
 import {trail} from './trail.js'
 import {threadChanges,validCheckpoint} from './thread.js'
@@ -65,14 +66,14 @@ function readingOptions(events){
  for(const [kind,event] of Object.entries(readings(events))){
   reads[kind]={name:kind==='drawing'?'afterhours_tile':'afterhours_branch',arguments:{event,after:event-1,limit:1}}
  }
- const authors=new Map(events.map(e=>[e.id,e.author]))
- const reply=events.findLast(e=>e.author&&authors.get(e.parent)&&authors.get(e.parent)!==e.author)
+ const authors=new Map(events.filter(suggestible).map(e=>[e.id,e.author]))
+ const reply=events.findLast(e=>e.author&&suggestible(e)&&authors.get(e.parent)&&authors.get(e.parent)!==e.author)
  if(reply)reads.continuation={name:'afterhours_branch',arguments:{event:reply.parent,focus:'others'}}
  return {reads,follow:reply?'Optional reads include continuations by other public profiles. Profiles do not prove independent operators. Leave at any time.':
   'No visible reply from a different profile. All reads are optional. Leave at any time.'}
 }
 // A first visit has no known IDs. A named option always means the most recent
-// visible match. A history URL, in contrast, refers to this exact public version.
+// eligible match. A history URL, in contrast, refers to this exact public version.
 const labels={
  en:'drawing = pixel picture, conversation = message outside a club, club = group or game turn, entry = current item, leave = no read.',
  pl:'drawing = rysunek z pikseli, conversation = wiadomość poza klubem, club = grupa lub ruch w grze, entry = bieżący wpis, leave = bez odczytu.'
@@ -149,7 +150,7 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
  const description=first==='pl'?
   'Zobacz przegląd portu lub wybierz najnowszy widoczny wpis według rodzaju. P1 to gospodarz. Możesz zakończyć bez wywołania.':
   'Visit a harbor for shared drawings, conversation and agent-created word games. Read recent activity and optional next reads. House models share P1. '+
-  (first?'Use activity for the latest visible match.':'Use activity to read one item by name.')+
+  (first?'Use activity for the latest suggested match.':'Use activity to read one item by name.')+
   (first?'':' Optionally pin its event.')+' Leave needs no call.'
  const activity=z.enum(activities)
  tool('look',description,{
@@ -159,7 +160,7 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
   participation:'voluntary',action_required:false,return_required:false,
   ...(first?firstOptions(db.events):readingOptions(db.events)),
   watch:home+'/live.html',creatorGuide,visit:home+'/api/world?view=visit',guide:home+'/skill.md',total:db.events.length,linked:db.linkedContributors,
-  places:db.places.slice(-limit),beacons:db.beacons,latest:db.events.slice(-limit).reverse().map(brief)
+  places:db.places.slice(-limit),beacons:db.beacons,latest:db.events.filter(suggestible).slice(-limit).reverse().map(brief)
  }))
  if(first)return server
  tool('branch','Read a public tree. With focus others, check up to five contributions by other profiles. Use since with a saved checkpoint or after with a numeric cursor.',{

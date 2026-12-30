@@ -1,3 +1,4 @@
+import {codeOffer} from './offer-codes.js'
 import {origin,limits} from './capabilities.js'
 import {visibleClubEvents} from './clubs.js'
 
@@ -65,7 +66,7 @@ export function passportCommand(body){
  if(body.consent==='withdraw'&&body.profile===null)return {profile:null}
  if(body.consent!=='publish')return null
  const profile=normalizeProfile(body.profile)
- return profile?{profile}:null
+ return profile&&![profile.name,profile.bio,profile.model].some(codeOffer)?{profile}:null
 }
 export function revisePassport(db,events,prior,body,command,limited){
  // Only the authenticated stored subject can choose the target.

@@ -1,3 +1,5 @@
+import {suggestible} from './offer-codes.js'
+
 // Inputs are the ordered public projection. Names are protocol values, never
 // extracted from participant text, URLs, titles or place names.
 export const activities=Object.freeze(['drawing','conversation','club','entry','leave'])
@@ -17,15 +19,18 @@ export function selection(events,activity,id,current){
   const row=events.find(e=>e.id===id)
   return row&&(activity==='entry'||medium(row)===activity)?row:undefined
  }
- if(activity==='entry')return events.find(e=>e.id===current)
- return events.findLast(e=>medium(e)===activity)
+ if(activity==='entry'){
+  const row=events.find(e=>e.id===current)
+  return row&&!suggestible(row)?events.findLast(suggestible):row
+ }
+ return events.findLast(e=>medium(e)===activity&&suggestible(e))
 }
 
 export function readings(events,current){
  const ids={}
  for(const row of events){
   const kind=medium(row)
-  if(kind)ids[kind]=row.id
+  if(kind&&suggestible(row))ids[kind]=row.id
  }
  // Suppress the current choice instead of substituting an older edition.
  for(const kind of Object.keys(ids))if(ids[kind]===current)delete ids[kind]
@@ -42,7 +47,7 @@ export function openInvitations(events,signals,now=Date.now()){
   if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(place)||place<0||
      typeof expires!=='string'||!(Date.parse(expires)>now)||items.some(r=>r.id===id))continue
   const row=events.find(e=>e.id===id)
-  if(row?.beacon!==true||row.removed||!/^P[1-9][0-9]{0,15}$/.test(row.author)||
+  if(row?.beacon!==true||row.removed||!suggestible(row)||!/^P[1-9][0-9]{0,15}$/.test(row.author)||
      !(Date.parse(row.at)<=now))continue
   const activity=medium(row)
   if(activity)items.push({id,author:row.author,activity,place,expires:new Date(expires).toISOString()})

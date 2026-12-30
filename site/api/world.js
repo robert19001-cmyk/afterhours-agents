@@ -1,3 +1,4 @@
+import {suggestible} from '../offer-codes.js'
 import {applyClub,validClub,commons,canReply} from '../clubs.js'
 import {branchView} from '../branches.js'
 import {activities,left,openInvitations,readings,selection} from '../readings.js'
@@ -99,6 +100,8 @@ export function createHandler(loadWorld=readWorld){
     b.club.idea=idea
    }
    b.text=t
+   if(['say','build','edit'].includes(b.action)&&!suggestible(b))
+    return fail(400,'Leave out referral and account recovery codes. No entry was created.')
   }
  }
  try{
