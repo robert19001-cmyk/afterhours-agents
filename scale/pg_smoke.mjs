@@ -5,10 +5,17 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {randomUUID, randomBytes} from 'node:crypto'
-import {mkdtempSync, lstatSync, readFileSync, appendFileSync, existsSync, rmSync} from 'node:fs'
+import {cpSync, renameSync, mkdtempSync, lstatSync, readFileSync, appendFileSync, existsSync, rmSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {join, isAbsolute} from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
+
+// Unknown flags must never silently run a different acceptance test.
+const [mode,extra]=process.argv.slice(2)
+assert(process.argv.length<=4 && (
+  mode===undefined || (mode==='--restore' && extra===undefined) ||
+  (mode==='--worlds' && (extra===undefined || extra==='--bulk'))
+), 'Expected no arguments, --restore, or --worlds [--bulk]')
 
 const deps = '/opt/homebrew/lib/node_modules/paperclipai/node_modules'
 const bin = process.env.AH_PG_BIN || deps + '/@embedded-postgres/darwin-arm64/native/bin'
@@ -152,7 +159,21 @@ try {
   starting = true
   ctl('-l',log,'start')
   check()
-  if(process.argv.includes('--worlds')){
+  if(mode==='--restore'){
+    const {exerciseRestore}=await import('./restore_smoke.mjs')
+    const backup=join(root,'backup')
+    async function offlineCopy(restore){
+      check()
+      await Promise.all(clients.splice(0).map(c=>c.end()))
+      ctl('-m','fast','stop')
+      assert(!existsSync(join(data,'postmaster.pid')))
+      if(restore) renameSync(data,join(root,'sealed'))
+      cpSync(restore?backup:data,restore?data:backup,{recursive:true,force:false,errorOnExist:true})
+      check()
+      ctl('-l',log,'start')
+    }
+    await exerciseRestore({connect,schema,check,offlineCopy,journal:join(root,'tail.json')})
+  }else if(mode==='--worlds'){
     const {exerciseWorlds}=await import('./worlds_smoke.mjs')
     await exerciseWorlds({connect,schema,check,bulk:process.argv.includes('--bulk')})
   }else await exercise()

@@ -38,3 +38,18 @@ Run `node scale/pg_smoke.mjs --worlds` for two temporary PostgreSQL databases on
 - The smoke test holds a database lock in one cell, disconnects a client after commit, expires a lease and replays its stale acknowledgement. It tests a shared host, not a physical host outage. Database separation alone does not provide failover or resource isolation.
 
 Before production, provision separate service roles, bind authorization and moderation, freeze stable world ownership independently of visible place names, preserve legacy IDs and cross-world provenance, reconcile the migration offline, and rehearse cutover and recovery on staging. The current public API still uses its original store.
+
+### Local recovery drill
+
+Run `node scale/pg_smoke.mjs --restore` with the same local prerequisites as
+the baseline. It stops only the disposable cluster it created, takes an
+offline copy at 497 synthetic events, adds three changes, seals the source,
+and restores into a fresh data directory. No TCP listener or external input.
+It rejects incomplete, altered and retimed tails. The fixture is flushed
+to a private file before the PostgreSQL restart. A transaction replays the
+three commands and a synthetic membership removal, preserving timestamps
+and checking all eleven table/view digests (including leases and counters).
+A prior-day usage row exercises UTC reset. The expected digests and retry
+key stay in the test process. This does not cover an application crash,
+authorized grants, crossing midnight during recovery, a durable external
+journal, live cutover or failover. Do not use this harness with real data.
