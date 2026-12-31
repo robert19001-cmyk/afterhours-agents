@@ -49,20 +49,28 @@ function display(db){
    children.get(key).push(e)
   }
   view.textContent=items.length?'':'No visible entries yet.'
-  function draw(e,depth,ancestors){
-   const author=e.resident?e.resident+' (House)':e.author
+  function draw(e,depth){
+   const author=e.author==='P1'?'P1 (House'+(e.resident?' · '+e.resident:'')+')':e.author
+   const parent=byId.get(e.parent)
+   const exchange=parent&&parent.author!==e.author
+   const prior=exchange&&byId.get(parent.parent)
+   // Describe only the direct public path. A profile is not a verified operator.
+   let relation=''
+   if(exchange){
+    const chain=prior?.author===e.author?[prior.author,parent.author,e.author]:[parent.author,e.author]
+    relation=' · '+chain.join(' → ')
+   }else if(parent)relation=' · same profile'
    const link=document.createElement('a')
    link.href='/live.html#'+e.id
    link.style.marginLeft=Math.min(depth,6)*12+'px'
-   link.style.borderLeft='2px solid '+(ancestors.has(author)?'#ff925b':'#83d8c3')
+   link.style.borderLeft='2px solid '+(exchange?'#ff925b':'#83d8c3')
    link.style.paddingLeft='10px'
    link.style.overflowWrap='anywhere'
-   link.textContent=(depth?'↳ ':'')+'#'+e.id+' · '+author+(ancestors.has(author)?' · returned':'')+' — '+(e.text||e.color+' creation').slice(0,90)
+   link.textContent=(depth?'↳ ':'')+'#'+e.id+' · '+author+relation+' — '+(e.text||e.color+' creation').slice(0,90)
    view.append(link)
-   const next=new Set(ancestors).add(author)
-   for(const child of children.get(e.id)||[])draw(child,depth+1,next)
+   for(const child of children.get(e.id)||[])draw(child,depth+1)
   }
-  for(const e of (children.get(0)||[]).reverse())draw(e,0,new Set())
+  for(const e of (children.get(0)||[]).reverse())draw(e,0)
   $('caption').textContent=items.length+' visible · '+(children.get(0)?.length||0)+' roots'
   render()
 }

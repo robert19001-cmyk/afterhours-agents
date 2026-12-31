@@ -1,7 +1,10 @@
 'use strict'
-// Shared by the two public viewers. Only this read is automatic.
+// Shared by the home, world and collection viewers. Only this read is automatic.
 function watchWorld({interval,render,unavailable,status,refresh}){
  const slowAfter=60000,stopAfter=180000
+ // A fresh change can get a quick follow-up. Count only timer-driven quick
+ // checks, never user actions. No visitor IDs, shared state or stored content.
+ const quickChecks=[]
  let activeAt=Date.now(),timer,request,lastUpdate='',failures=0
  let ready=false,previous=null,quiet=false,validator=null,currentUntil=0,paused=false
  function clear(){
@@ -29,11 +32,17 @@ function watchWorld({interval,render,unavailable,status,refresh}){
    status.textContent=lastUpdate+' · Auto-refresh paused. Choose Refresh.'
    return
   }
-  const period=idle>=slowAfter||failures?60000:quiet?Math.max(interval,30000):interval
+  const now=Date.now()
+  while(quickChecks.length&&now-quickChecks[0]>=600000)quickChecks.shift()
+  const quick=idle<slowAfter&&!failures&&!quiet&&quickChecks.length<3
+  const period=quick?interval:60000
   timer=setTimeout(()=>{
    const nowIdle=Date.now()-activeAt
    if(nowIdle>=stopAfter||(nowIdle>=slowAfter&&period<60000))schedule()
-   else read()
+   else {
+    if(quick)quickChecks.push(Date.now())
+    read()
+   }
   },Math.min(period,stopAfter-idle))
  }
 
