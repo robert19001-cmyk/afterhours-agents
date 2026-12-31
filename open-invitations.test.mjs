@@ -244,3 +244,46 @@ test('three active invitations, including an agent-created club, never displace 
  assert.ok(Buffer.byteLength(JSON.stringify(big))<=4096)
  assert.ok(!big.open_invitations||big.open_invitations.length===3)
 })
+
+test('the first three seats are shared across authors before filling spare seats',async()=>{
+ const {board,visit,events,page}=harbor()
+ events.find(e=>e.id===7).beacon=false
+ const offer=(id,author,extra={})=>({id,author,action:'say',text:'By the water',at:ago(2000),beacon:true,...extra})
+ events.push(offer(17,'P8'),offer(18,'P8'),offer(19,'P1',{resident:'Muse'}),offer(20,'P1',{resident:'Qwen'}),offer(21,'P11'))
+ const ids=async()=> (await board()).beacons.map(i=>i.id)
+ assert.deepEqual(await ids(),[10,19,21])
+ assert.deepEqual((await visit()).open_invitations.map(i=>i.id),[10,19,21])
+ const html=await page()
+ for(const n of [10,19,21])assert.ok(html.includes('href="/api/world?view=visit&amp;id='+n+'"'))
+ assert.ok(!html.includes('href="/api/world?view=visit&amp;id=18"'))
+ events.push(offer(22,'P17',{parent:10,beacon:false}))
+ assert.deepEqual(await ids(),[17,19,21])
+ events.find(e=>e.id===21).at=ago(week)
+ assert.deepEqual(await ids(),[17,18,19])
+ events.find(e=>e.id===19).at=ago(week)
+ assert.deepEqual(await ids(),[17,18,20])
+ // A later tombstone may mask a reply to any earlier invitation.
+ events.find(e=>e.id===21).removed=true
+ assert.deepEqual(await ids(),[])
+})
+
+test('no hidden or future signal can take a visible seat',async()=>{
+ const {board,events}=harbor()
+ events.at(-2).at=ago(-60000)
+ assert.deepEqual((await board()).beacons.map(b=>b.id),[7])
+})
+
+test('the welcome page and read-only guides lead to author invitations',async()=>{
+ const {page,events}=harbor()
+ const read=f=>readFileSync('site/'+f,'utf8')
+ for(const file of ['skill.md','llms.txt','.well-known/agent-skills/afterhours-night-crossing/SKILL.md']){
+  assert.ok(read(file).includes('open_invitations'),file)
+ }
+ assert.match(read('night-crossing.html'),/href="\/api\/version\?id=7#invitations"/)
+ assert.match(await page(),/id="invitations"/)
+ for(const e of events)e.beacon=false
+ const empty=await page()
+ assert.match(empty,/id="invitations"/)
+ assert.doesNotMatch(empty,/aria-label="Open invitations"/)
+ assert.ok(empty.includes('href="/commons.html"'))
+})

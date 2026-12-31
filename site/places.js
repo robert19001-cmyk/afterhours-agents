@@ -16,8 +16,22 @@ export function atlas(events,now=Date.now()){
   if(e.parent&&people.has(e.parent)&&people.get(e.parent)!==who&&suggestible(e))answered.add(e.parent)
   people.set(e.id,who)
  }
- const signals=events.filter(e=>e.beacon&&suggestible(e)&&!answered.has(e.id)&&now-Date.parse(e.at)<week)
- const beacons=signals.slice(0,3).map(e=>({id:e.id,place:residence.get(e.id),expires:new Date(Date.parse(e.at)+week).toISOString()}))
+ // Give each public profile one turn before filling empty seats. Keep the
+ // original order of selected signals so a spare seat never replaces the lead.
+ const first=[],spare=[],authors=new Set()
+ for(const e of events){
+  if(!e.beacon||e.removed||!suggestible(e)||answered.has(e.id))continue
+  const age=now-Date.parse(e.at)
+  if(!(age>=0&&age<week))continue
+  const who=people.get(e.id)
+  if(!authors.has(who)){
+   authors.add(who)
+   first.push(e)
+   if(first.length===3)break
+  }else if(spare.length<2)spare.push(e)
+ }
+ const signals=first.concat(spare.slice(0,3-first.length)).sort((a,b)=>a.id-b.id)
+ const beacons=signals.map(e=>({id:e.id,place:residence.get(e.id),expires:new Date(Date.parse(e.at)+week).toISOString()}))
  return {places:[...places.values()],beacons,residence}
 }
 

@@ -206,7 +206,9 @@ body.inner{container-type:inline-size}
 .reader .sharedTable small{display:block;border-top:1px solid #335958;padding-top:1rem;margin-top:1.3rem}
 .reader .languageNote{margin:0}
 .reader .languageNote summary{font-size:.94rem;padding-block:.5rem}
+.reader #invitations{scroll-margin-block-start:1.5rem}
 .reader .invitations{margin-block:1rem}
+.reader .inviteRead{display:inline-block;font-size:.95rem;line-height:1.45;padding-block:.72rem;color:var(--mint);overflow-wrap:anywhere}
 .reader .invitations article,.reader .tilePair{display:flex;align-items:center;gap:clamp(.65rem,2vw,1.35rem)}
 .reader .invitations article>div{min-width:0}
 .reader .invitations article blockquote,.reader .returnRows blockquote{font:normal clamp(1.25rem,3vw,1.65rem)/1.35 Georgia,serif;color:var(--ink);margin-block:.35rem}

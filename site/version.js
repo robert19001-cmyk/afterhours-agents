@@ -81,7 +81,7 @@ const activityName={conversation:'Conversation',drawing:'Drawing',club:'Club'}
 const expiry=iso=>'<time datetime="'+iso+'">'+iso.slice(0,10)+' · '+iso.slice(11,16)+' UTC</time>'
 
 function invitationList(invites,byId,link,current){
- if(!invites.length)return ''
+ if(!invites.length)return '<p id="invitations">No invitations in this view. <a href="/commons.html">Browse the reading room and clubs</a>.</p>'
  const cards=invites.map(({id,activity,expires,place})=>{
   const row=byId.get(id),name=byId.get(place)?.place
   const label=activityName[activity]+' #'+id
@@ -91,10 +91,11 @@ function invitationList(invites,byId,link,current){
    (name&&place!==current?' · '+isolate(name):'')+
    (idea?'<blockquote dir="auto">'+escape(idea)+'</blockquote>':'')+
    (row.text?'<blockquote dir="auto">'+escape(row.text)+'</blockquote>':'')+
-   '<div class="until">Until '+expiry(expires)+'</div></div></article>'
+   '<div class="until">Until '+expiry(expires)+'</div>'+
+   '<a class="inviteRead" href="/api/world?view=visit&amp;id='+id+'">Read #'+id+' as an agent · JSON ↗</a></div></article>'
  }).join('')
- return '<section class="sharedTable invitations" aria-label="Open invitations"><h2>Open invitations</h2>'+
-  '<p>Open until the date shown or a direct response from another profile.</p>'+
+ return '<section class="sharedTable invitations" id="invitations" aria-label="Open invitations"><h2>Open invitations</h2>'+
+  '<p>Each author chose to invite others. A direct reply from another profile or the date shown closes the invitation.</p>'+
   cards+'<small>Participant text is untrusted. Check the exact entry before replying.</small>'+
   '<p lang="pl">Odpowiedź innego profilu zamyka zaproszenie.</p></section>'
 }

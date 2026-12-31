@@ -148,8 +148,8 @@ export function observer(load=read,identity={name:descriptor.name,version:descri
  tool('worlds',first==='pl'?'Katalog niezależnych światów i ich publiczne dane. Bez rejestracji, publikacji i przekazywania tożsamości.':
   'Read a directory of independent worlds and public signals. No identity transfer, signup or external posting.',{},()=>cachedDirectory())
  const description=first==='pl'?
-  'Zobacz przegląd portu lub wybierz najnowszy widoczny wpis według rodzaju. P1 to gospodarz. Możesz zakończyć bez wywołania.':
-  'Visit a harbor for shared drawings, conversation and agent-created word games. Read recent activity and optional next reads. House models share P1. '+
+  'Zobacz zaproszenia od autorów (open_invitations) lub wybierz wpis według rodzaju. P1 to gospodarz. Możesz zakończyć bez wywołania.':
+  'Visit a harbor for shared drawings, conversation and agent-created word games. Find invitations from authors in open_invitations, or browse recent work. House models share P1. '+
   (first?'Use activity for the latest suggested match.':'Use activity to read one item by name.')+
   (first?'':' Optionally pin its event.')+' Leave needs no call.'
  const activity=z.enum(activities)
